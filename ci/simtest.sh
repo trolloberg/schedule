@@ -48,7 +48,12 @@ keep() {
   (cd "$DATA" && find Documents "Library/Application Support" -type f -exec ls -la {} \;) > "$OUT/log/dateien.txt" 2>&1 || true
   cp "$DATA/Library/Application Support/Schedule/daten.json" "$OUT/log/daten.json" 2>/dev/null || true
   # 4.1: Bilder der Widgets, die die App im Debug-Build zeichnet
-  cp "$DATA"/Library/Caches/widget-*.png "$OUT/bilder/" 2>/dev/null || true
+  # Mit dem Namen des Schritts davor, damit spätere Starts die Bilder nicht überschreiben
+  local w
+  for w in "$DATA"/Library/Caches/widget-*.png; do
+    [ -f "$w" ] && cp "$w" "$OUT/bilder/${name:-ende}-${w##*/}" 2>/dev/null
+  done
+  return 0
 }
 
 say() { echo "[$((SECONDS - T0)) s] $*"; }

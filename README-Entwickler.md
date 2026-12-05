@@ -15,7 +15,7 @@ aufs eigene iPhone geladen. Sie braucht kein Internet, hat keinen Server und kei
 | Sprachen | Swift (UIKit, SwiftUI und WidgetKit für die Widgets, Swift-5-Sprachmodus) und HTML/CSS/JavaScript ohne Framework |
 | Abhängigkeiten | keine (kein CocoaPods, kein SPM, kein npm in der App) |
 | Gebaut mit | Xcode 26.6, iOS-SDK 26.5, Swift 6.3 auf GitHub Actions (`macos-latest`) |
-| Tests | 778 automatische Prüfungen der Oberfläche (Playwright) und 13 Starts im Simulator |
+| Tests | 1035 automatische Prüfungen der Oberfläche (Playwright) und 15 Starts im Simulator |
 
 ## Wo anfangen?
 
@@ -219,14 +219,14 @@ in fester Reihenfolge aneinander, setzt die Symbole ein und schreibt `Schedule/w
 
 | Datei | Zeilen | Inhalt |
 |---|---:|---|
-| `p1_head.html` | 603 | HTML-Gerüst, das gesamte CSS (iOS-Stil, Glas-Effekte, Hell/Dunkel), kleine Start-Skripte (Theme vor dem ersten Bild, Safe-Area-Ränder, Notbremse mit „Neu laden“) |
-| `p2_core.js` | 408 | Version, Brücke (`NB`, `NATIVE`, `post`), Sprache DE/EN, Symbole, Farben, Datum und Zeit, Datenmodell, `migrate()`, `load()`, `save()`, Termine eines Tages (`occ`), To-Do-Logik |
+| `p1_head.html` | 679 | HTML-Gerüst, das gesamte CSS (iOS-Stil, Glas-Effekte, Hell/Dunkel), kleine Start-Skripte (Theme vor dem ersten Bild, Safe-Area-Ränder, Notbremse mit „Neu laden“) |
+| `p2_core.js` | 472 | Version, Brücke (`NB`, `NATIVE`, `post`), Sprache DE/EN, Symbole, Farben, Datum und Zeit, Datenmodell, `migrate()`, `load()`, `save()`, Termine eines Tages (`occ`), To-Do-Logik mit Priorität und Deadline |
 | `p3_ui.js` | 285 | UI-Grundlagen: Tabs, Blätter (Sheets), Menüs, Hinweise mit Rückgängig, Zeichnen (`render`, `softRender`, `morph`), Selbstheilung (`heal`), Fehlerprotokoll |
-| `p4_views.js` | 388 | Ansichten: Heute (Vollbild mit Countdown-Ring), ganzer Tag, Woche (Raster), Einstellungen, Mitteilungen |
-| `p4b_prod.js` | 95 | Tab „Productivity“: erledigte To-Dos pro Woche, offene To-Dos, Zuordnen zu Blockern |
-| `p5_edit.js` | 569 | Bearbeiten-Modus der Woche: lange drücken, ziehen, Länge ändern, duplizieren, teilen, löschen, Platz machen, Rückgängig/Wiederholen |
-| `p6_sheets.js` | 370 | Blätter: Details eines Blockers, Blocker-Editor, Ausfallen lassen, To-Do-Blatt, Auswahllisten |
-| `p7_app.js` | 495 | Mitteilungen (Web-Push im Browser, lokale Mitteilungen in der App), Ablauf-Hinweis, Einführung, Backup, Beispieldaten, Wischen zwischen Wochen, Uhr-Takt, Rückkehr aus dem Hintergrund, Start |
+| `p4_views.js` | 472 | Ansichten: Heute (Vollbild mit Countdown-Ring, ganzer Tag nur über den Knopf, keine Lücken gelöschter Blocker), Woche (Raster mit Deadline-Markierungen), Einstellungen, Mitteilungen mit Tönen |
+| `p4b_prod.js` | 135 | Tab „Productivity“: erledigte To-Dos pro Woche, „Am wichtigsten“, Deadlines mit Restzeit, offene To-Dos mit Priorität und Markierung, Zuordnen zu Blockern |
+| `p5_edit.js` | 656 | Bearbeiten-Modus der Woche: lange drücken, ziehen, Länge ändern (Stange, Stauchen an der Grenze), duplizieren, teilen, löschen, Einsetzen über **+**, Rückgängig/Wiederholen |
+| `p6_sheets.js` | 381 | Blätter: Details eines Blockers, Blocker-Editor, Ausfallen lassen, To-Do-Blatt, Auswahllisten |
+| `p7_app.js` | 575 | Mitteilungen (Web-Push im Browser, lokale Mitteilungen in der App, fünf Arten mit eigenen Tönen), Widget-Daten, Ablauf-Hinweis, Einführung, Backup, Beispieldaten, Wischen zwischen Wochen, Uhr-Takt, Rückkehr aus dem Hintergrund, Start |
 | `icons.js` | 3 | Symbole (Ionicons 7.4.0, MIT-Lizenz) als SVG-Pfade |
 
 **Regeln für Stabilität** (aus Fehlern in 3.x gelernt): Zeitgesteuerte Aktualisierungen nur über `softRender`/`morph` und nie, solange
@@ -263,7 +263,7 @@ Service Worker, Manifest und Symbole aus dem Zweig `gh-pages` dazu (sonst schlä
 
 ```bash
 W=/tmp/www/stundenplan
-mkdir -p $W /tmp/claude-0/shots33 /tmp/claude-0/shots40   # in shots33/40 legen die Tests Bildschirmfotos ab
+mkdir -p $W /tmp/claude-0/shots3 /tmp/claude-0/shots33 /tmp/claude-0/shots40 /tmp/shots41   # dort legen die Tests Bildschirmfotos ab
 python3 web-src/build.py $W/index.html
 cp Schedule/www/apple-touch-icon.png $W/
 git fetch origin gh-pages
@@ -272,32 +272,44 @@ for f in sw.js manifest.webmanifest icon-192.png icon-512.png; do git show origi
 node web-src/tests/tnative.js                    # gibt am Ende "pass N fail M" aus
 ```
 
-So nachgeprüft am 13.11.2026: `tnative` 115/115, `t33` 86/86, `t32` 47/47, `tedit` 58/58, `tmove` 63/63, `tboot` 2/2.
-`tstab` läuft länger als sechs Minuten. `tfull.js` braucht zusätzlich Backup-Dateien unter `/tmp/claude-0/`, und `tmigrate.js` die alte Web-App 3.3.0
-(Adresse über die Umgebungsvariable `OLD`). Beide sind auf die Umgebung zugeschnitten, in der die App entstanden ist.
+So nachgeprüft am 05.12.2026 (4.1.0): alle 1035 Prüfungen grün.
+`tstab` läuft länger als sechs Minuten. `tmigrate.js` braucht die alte Web-App 3.3.0 (Adresse über die Umgebungsvariable `OLD`,
+sonst `http://localhost:8099/repos/schedule/index.html`). Die Backups, die `tfull.js` lädt, liegen im Repo unter `web-src/tests/fixtures/`.
 
 | Test | Prüfungen | Thema |
 |---|---:|---|
+| `t41.js` | 54 | Neu in 4.1: Wochenregeln (Stange, Stauchen an der Grenze), Einsetzen, Heute ohne Lücken, Aufgaben mit Priorität und Deadline, Mitteilungen, Widget-Daten, Umzug v5 → v6 |
 | `tnative.js` | 115 | Zusammenspiel mit der App (Brücke nachgestellt): Datenkopie, Mitteilungen, Backup, Statusleiste, Ränder |
-| `tmigrate.js` | 47 | Umzug: Backup aus der Web-App 3.3.0 in 4.0 laden |
-| `tfull.js` | 129 | Gesamtablauf der Oberfläche |
-| `t33.js`, `t32.js` | 86, 47 | Funktionen aus 3.3 und 3.2 |
-| `tedit.js`, `tmove.js` | 58, 63 | Bearbeiten-Modus und Verschieben in der Woche |
-| `tstab.js` | 231 | Stabilität mit 200 Zufallsschritten |
+| `tmigrate.js` | 49 | Umzug: Backup aus der Web-App 3.3.0 laden |
+| `tfull.js` | 127 | Gesamtablauf der Oberfläche, Backups aus v1 und v2 |
+| `t33.js`, `t32.js` | 88, 47 | Funktionen aus 3.3 und 3.2 |
+| `tedit.js`, `tmove.js` | 63, 59 | Bearbeiten-Modus und Verschieben in der Woche |
+| `tstab.js` | 431 | Stabilität mit Zufallsschritten |
 | `tboot.js` | 2 | Start ohne Fehler |
 
 ## Swift-Hülle (`Schedule/`)
 
 | Datei | Zeilen | Aufgabe |
 |---|---:|---|
-| [`AppDelegate.swift`](Schedule/AppDelegate.swift) | 27 | Einstieg (`@main`), Mitteilungs-Delegate, Aufräumen, Selbsttest in Debug |
-| [`SceneDelegate.swift`](Schedule/SceneDelegate.swift) | 28 | Fenster anlegen, beim Wechsel in den Hintergrund Daten sichern |
-| [`WebViewController.swift`](Schedule/WebViewController.swift) | 397 | `WKWebView` einrichten, Start-Daten mitgeben, Brücke, Statusleiste, Teilen-Menü, Neuladen bei Absturz des Web-Prozesses, kein Zoomen |
+| [`AppDelegate.swift`](Schedule/AppDelegate.swift) | 29 | Einstieg (`@main`), Mitteilungs-Delegate, Aufräumen, Selbsttest in Debug |
+| [`SceneDelegate.swift`](Schedule/SceneDelegate.swift) | 40 | Fenster anlegen, beim Wechsel in den Hintergrund Daten sichern, Widgets auffrischen |
+| [`WebViewController.swift`](Schedule/WebViewController.swift) | 408 | `WKWebView` einrichten, Start-Daten mitgeben, Brücke, Statusleiste, Teilen-Menü, Neuladen bei Absturz des Web-Prozesses, kein Zoomen |
 | [`BundleSchemeHandler.swift`](Schedule/BundleSchemeHandler.swift) | 63 | liefert `app://schedule/…` aus dem Ordner `www` (nur Dateien darin, kein Netz) |
 | [`DataStore.swift`](Schedule/DataStore.swift) | 144 | zweite Datenkopie, Tagessicherungen, Aufräumen alter Sicherungen |
-| [`Reminders.swift`](Schedule/Reminders.swift) | 213 | lokale Mitteilungen planen, Erlaubnis, Antwort auf angetippte Mitteilungen |
+| [`Reminders.swift`](Schedule/Reminders.swift) | 232 | lokale Mitteilungen planen (mit eigenem Ton), Erlaubnis, Antwort auf angetippte Mitteilungen |
+| [`Sounds.swift`](Schedule/Sounds.swift) | 57 | kopiert die Töne nach `Library/Sounds`, Vorhören |
+| [`WidgetBridge.swift`](Schedule/WidgetBridge.swift) | 89 | schreibt die Widget-Daten in die App-Gruppe und frischt die Widgets auf, zeichnet in Debug Vorschaubilder |
 | [`Support.swift`](Schedule/Support.swift) | 137 | feste Werte, Hell/Dunkel, Farben aus Hex, Haptik, App-Infos und Ablaufdatum, Prüfprotokoll und Selbsttest (Debug) |
-| [`Info.plist`](Schedule/Info.plist) | 73 | Name, Version, Hochformat, Ordner der App in „Dateien“ sichtbar (`UIFileSharingEnabled`) |
+| [`Info.plist`](Schedule/Info.plist) | 84 | Name, Version, Hochformat, Ordner der App in „Dateien“ sichtbar (`UIFileSharingEnabled`) |
+| [`AppGroup.entitlements`](Schedule/AppGroup.entitlements) | 10 | App-Gruppe für die Widgets |
+
+Widget-Erweiterung (`ScheduleWidget/`):
+
+| Datei | Zeilen | Aufgabe |
+|---|---:|---|
+| [`ScheduleWidget.swift`](ScheduleWidget/ScheduleWidget.swift) | 76 | die zwei Widgets „Jetzt“ (mittel) und „Heute“ (groß), Zeitleiste der Einträge |
+| [`WidgetShared.swift`](ScheduleWidget/WidgetShared.swift) | 572 | Datenformat, Lesen aus der App-Gruppe, Ansichten beider Widgets (hell und dunkel); auch Teil der App |
+| [`Info.plist`](ScheduleWidget/Info.plist) | 29 | Erweiterung `com.apple.widgetkit-extension` |
 
 Sicherheit: Die Web-Ansicht lädt nur `app://`, `about:` und `blob:`. Links nach draußen öffnen sich in Safari. Die Brücke nimmt nur Nachrichten der eigenen Seite an.
 Der Schema-Handler lässt keine Pfade außerhalb von `www` zu.
@@ -306,41 +318,39 @@ Der Schema-Handler lässt keine Pfade außerhalb von `www` zu.
 
 | Datei | Zeilen | Inhalt |
 |---|---:|---|
-| `README.md` | 39 | Kurzbeschreibung |
+| `README.md` | 41 | Kurzbeschreibung |
 | `README-Entwickler.md` | | dieses Dokument |
-| `ANLEITUNG.md` | 289 | Installation aufs iPhone (Windows mit Sideloadly, Mac) |
-| `.github/workflows/ios.yml` | 133 | Bau und Prüfung auf GitHub |
-| `Schedule.xcodeproj/project.pbxproj` | 301 | Xcode-Projekt |
+| `ANLEITUNG.md` | 316 | Installation aufs iPhone (Windows mit Sideloadly, Mac), Update, Widgets |
+| `.github/workflows/ios.yml` | 163 | Bau und Prüfung auf GitHub |
+| `Schedule.xcodeproj/project.pbxproj` | 479 | Xcode-Projekt (Ziele `Schedule` und `ScheduleWidget`) |
 | `Schedule.xcodeproj/xcshareddata/xcschemes/Schedule.xcscheme` | 76 | Schema „Schedule“ |
-| `Schedule/AppDelegate.swift` | 27 | Swift-Hülle |
-| `Schedule/SceneDelegate.swift` | 28 | Swift-Hülle |
-| `Schedule/WebViewController.swift` | 397 | Swift-Hülle |
-| `Schedule/BundleSchemeHandler.swift` | 63 | Swift-Hülle |
-| `Schedule/DataStore.swift` | 144 | Swift-Hülle |
-| `Schedule/Reminders.swift` | 213 | Swift-Hülle |
-| `Schedule/Support.swift` | 137 | Swift-Hülle |
-| `Schedule/Info.plist` | 73 | App-Einstellungen |
+| `Schedule/*.swift` | 1199 | Swift-Hülle (9 Dateien, siehe oben) |
+| `Schedule/Info.plist`, `Schedule/AppGroup.entitlements` | 94 | App-Einstellungen, App-Gruppe |
 | `Schedule/Assets.xcassets/` | | App-Symbol und Startfarbe |
-| `Schedule/www/index.html` | 3215 | gebündelte Oberfläche (erzeugt, 339 KB) |
+| `Schedule/www/index.html` | 3657 | gebündelte Oberfläche (erzeugt, 383 KB) |
+| `Schedule/www/sounds/*.wav` | | sieben Töne für Mitteilungen (erzeugt) |
 | `Schedule/www/apple-touch-icon.png` | | Symbol für die Oberfläche |
+| `ScheduleWidget/` | 677 | Widget-Erweiterung (siehe oben) |
 | `web-src/build.py` | 13 | baut `index.html` aus den Teilen |
+| `web-src/sounds/gen.py` | 87 | berechnet die Töne (keine fremden Aufnahmen) |
 | `web-src/icons.js` | 3 | Symbole |
-| `web-src/p1_head.html` | 603 | HTML und CSS |
-| `web-src/p2_core.js` | 408 | Kern und Daten |
+| `web-src/p1_head.html` | 679 | HTML und CSS |
+| `web-src/p2_core.js` | 472 | Kern, Daten, Umzug |
 | `web-src/p3_ui.js` | 285 | UI-Grundlagen |
-| `web-src/p4_views.js` | 388 | Ansichten |
-| `web-src/p4b_prod.js` | 95 | Productivity |
-| `web-src/p5_edit.js` | 569 | Bearbeiten-Modus |
-| `web-src/p6_sheets.js` | 370 | Blätter |
-| `web-src/p7_app.js` | 495 | Mitteilungen, Backup, Start |
-| `web-src/tests/*.js` | 2033 | 9 Testdateien, 778 Prüfungen |
-| `ci/simtest.sh` | 135 | Prüfung im Simulator |
+| `web-src/p4_views.js` | 472 | Ansichten |
+| `web-src/p4b_prod.js` | 135 | Productivity |
+| `web-src/p5_edit.js` | 656 | Bearbeiten-Modus |
+| `web-src/p6_sheets.js` | 381 | Blätter |
+| `web-src/p7_app.js` | 575 | Mitteilungen, Widgets, Backup, Start |
+| `web-src/tests/*.js` | 2239 | 10 Testdateien, 1035 Prüfungen |
+| `web-src/tests/fixtures/` | | Backups der Versionen 1 und 2 für `tfull.js` |
+| `ci/simtest.sh` | 147 | Prüfung im Simulator |
 | `ci/wachhund.sh` | 42 | Zeitgrenze für die Prüfung |
 | `ci/ablegen.sh` | 16 | Ergebnisse im Zweig `ios-build` ablegen |
 | `ci/pick_device.py` | 14 | passenden Simulator wählen |
-| `ci/prelude.js`, `ci/t1.js` … `ci/t12.js` | 181 | kleine Prüfskripte, die in der App im Simulator laufen |
+| `ci/prelude.js`, `ci/t1.js` … `ci/t15.js` | 239 | kleine Prüfskripte, die in der App im Simulator laufen |
 
-Zusammen: rund **1 000 Zeilen Swift** und **3 200 Zeilen Oberfläche** (davon 600 HTML/CSS), dazu 2 000 Zeilen Tests.
+Zusammen: rund **1 900 Zeilen Swift** (davon 650 für die Widgets) und **3 650 Zeilen Oberfläche** (davon 680 HTML/CSS), dazu 2 200 Zeilen Tests.
 
 ## Zweige
 

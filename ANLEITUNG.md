@@ -1,6 +1,6 @@
 # Schedule als echte iPhone-App installieren
 
-Stand: 13.11.2026
+Stand: 05.12.2026 (Version 4.1)
 
 ## Kurz erklärt
 
@@ -18,6 +18,33 @@ Beim ersten Mal dauert das etwa 30 Minuten.
 Eines musst du vorher wissen: Die App kommt nicht aus dem App Store. Mit einer kostenlosen Apple-ID lässt Apple solche Apps nur 7 Tage laufen. Danach wird die App erneuert. Das dauert zwei Minuten, und deine Daten bleiben erhalten. Wie das geht, steht im Abschnitt „Alle 7 Tage: App erneuern“.
 
 Die Anleitung ist für einen Windows-PC geschrieben. Mit einem Mac geht es fast genauso, siehe „Alternative Wege“ ganz unten.
+
+## Update auf Version 4.1
+
+Schedule 4.0 ist schon auf deinem iPhone? Dann dauert das Update etwa fünf Minuten. **Deine Daten bleiben erhalten**, weil die neue Version einfach über die alte installiert wird.
+
+1. **Zur Sicherheit ein Backup sichern.** In Schedule: Einstellungen › Backup sichern › „In Dateien sichern“ › iCloud Drive.
+2. **Neue Datei holen.** Lade die neue `Schedule.ipa` (4.1) aus meiner Nachricht auf den PC und ersetze damit die alte Datei in deinem Ordner.
+3. **Mit Sideloadly darüber installieren.** iPhone per Kabel anschließen und entsperren, Sideloadly öffnen, `Schedule.ipa` auf das IPA-Symbol ziehen, **dieselbe Apple-ID wie beim ersten Mal** eintragen, auf „Start“ klicken. Die alte App vorher **nicht** löschen.
+4. **Schedule öffnen.** Unter Einstellungen › Über Schedule steht jetzt 4.1.0. Blocker, To-Dos und Einstellungen sind noch da.
+5. **Neues einrichten.** Unter Einstellungen › Mitteilungen wählst du, woran Schedule dich erinnert und mit welchem Ton. Wie die Widgets auf den Home-Bildschirm kommen, steht im nächsten Abschnitt.
+
+Meldet Sideloadly beim Laden einen Fehler, nimm die zweite Datei `Schedule-ohne-Widgets.ipa`. Sie ist gleich, nur ohne Widgets.
+
+Gut zu wissen: Mit kostenloser Apple-ID erlaubt Apple höchstens 3 selbst geladene Apps gleichzeitig, und das Widget zählt dabei wie eine eigene App mit. Schedule mit Widgets belegt also 2 der 3 Plätze.
+
+## Widgets auf dem Home-Bildschirm
+
+Es gibt zwei Widgets: **Jetzt** (mittel, 4x2) zeigt den Blocker, in dem du gerade bist, mit Restzeit und dem nächsten Blocker. **Heute** (groß, 4x4) zeigt den Zeitstrahl und die Aufgaben des Tages.
+
+1. Halte eine freie Stelle auf dem Home-Bildschirm gedrückt, bis die Symbole wackeln.
+2. Tippe oben links auf **Bearbeiten** und dann auf **Widget hinzufügen**.
+3. Suche **Schedule**, wische zu „Jetzt“ oder „Heute“ und tippe auf **Widget hinzufügen**.
+
+**Ehrlich gesagt:** Widgets bekommen ihre Daten über eine sogenannte App-Gruppe. Ob Sideloadly mit einer kostenlosen Apple-ID diese App-Gruppe einrichtet, konnte ich ohne echtes iPhone nicht prüfen, und ich halte es für eher unwahrscheinlich. Ob es geklappt hat, siehst du in Schedule unter Einstellungen › Widgets:
+
+- **Verbunden:** Alles gut, die Widgets zeigen deinen Plan.
+- **Keine Verbindung:** Die Widgets zeigen nur „Öffne Schedule“. Der Rest der App funktioniert ganz normal. Abhilfe bringt [AltStore](https://altstore.io) (kostenlos, richtet App-Gruppen ein) oder ein bezahltes Entwicklerkonto. Sag mir Bescheid, dann schreibe ich dir dafür eine eigene Anleitung.
 
 ## Das brauchst du
 
@@ -272,17 +299,19 @@ Mit dem [Apple Developer Program](https://developer.apple.com/programs/) für 99
 
 Schedule ist eine echte iPhone-App. Den Rahmen der App habe ich in Swift geschrieben, der Sprache von Apple für Apps. Die Oberfläche ist dieselbe wie in der Web-App. Sie steckt jetzt fest in der App und läuft ohne Internet. Deshalb sieht alles aus wie gewohnt.
 
-**Geprüft habe ich:**
+**Geprüft habe ich (Version 4.1, 05.12.2026):**
 
-- alle Funktionen der Oberfläche mit 778 automatischen Prüfungen, alle ohne Fehler
-- den Umzug: Ein Backup aus der alten Web-App 3.3.0 lädt vollständig in die neue App
-- die fertige App im Simulator eines iPhone 17 Pro mit iOS 26.5: Start, Heute, Woche, Einstellungen und Dunkelmodus
-- im Simulator außerdem: Daten nach einem Neustart, 59 geplante Erinnerungen, die Sicherung vor dem Löschen, das Symbol auf dem Home-Bildschirm, die Dateiauswahl, das Teilen-Menü, die Tastatur und den Ordner Sicherungen in der Dateien-App
+- alle Funktionen der Oberfläche mit 1035 automatischen Prüfungen, alle ohne Fehler, davon 54 nur für die Neuerungen in 4.1
+- die neuen Regeln der Woche: Löschen und Kürzen lassen Platz frei, Verlängern schiebt wie eine Stange, an der Grenze wird der Reihe nach auf 5 Minuten gestaucht, kein Hineinlegen mehr, Einsetzen über **+**
+- den Umzug: Deine Daten aus 4.0 und Backups aus der alten Web-App 3.3.0 laden vollständig in 4.1
+- die fertige App im Simulator eines iPhone 17 Pro mit iOS 26.5: Start, Heute, Woche, Einsetzen, Productivity mit Deadlines, alle Einstellungen der Mitteilungen samt Tönen, Dunkelmodus
+- im Simulator außerdem: beide Widgets, die App-Gruppe der Widgets, Daten nach einem Neustart, die geplanten Erinnerungen, die Sicherung vor dem Löschen, das Symbol auf dem Home-Bildschirm, die Dateiauswahl, das Teilen-Menü, die Tastatur und den Ordner Sicherungen in der Dateien-App
 
 **Nicht prüfen konnte ich**, weil ich kein echtes iPhone habe:
 
-- das Laden mit Sideloadly
-- das Tippgefühl (Haptik)
+- das Laden mit Sideloadly, vor allem mit der Widget-Erweiterung
+- ob die Widgets mit kostenloser Apple-ID Daten bekommen (App-Gruppe)
+- die eigenen Töne und das Tippgefühl (Haptik)
 - Mitteilungen auf dem Sperrbildschirm
 - das echte Ablaufdatum unter „Gültig bis“
 
