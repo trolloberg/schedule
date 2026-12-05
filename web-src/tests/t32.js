@@ -41,7 +41,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await p.evaluate(v => { localStorage.clear(); localStorage.setItem('sp.data.v1', JSON.stringify(v)); }, v3);
   await p.reload(); await W(700);
   let d = await D();
-  ok(d.v === 5, 'Daten auf v5 gehoben', d.v);
+  ok(d.v === 6, 'Daten auf v6 gehoben', d.v);
   const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
   ok(canon(d.slots) === canon(v3.slots), 'Master-Woche bleibt inhaltlich gleich', JSON.stringify(d.slots));
   ok(d.todos[0].prio === 0 && d.rto && d.rev, 'neue Felder ergänzt');

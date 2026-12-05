@@ -11,6 +11,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // Mitteilungen auch zeigen, wenn die App offen ist, und auf Tipps darauf reagieren
         UNUserNotificationCenter.current().delegate = Reminders.shared
         DataStore.shared.cleanTemp()
+        // Töne für die Mitteilungen dorthin legen, wo iOS sie findet
+        DispatchQueue.global(qos: .utility).async { Sounds.install() }
         #if DEBUG
         SelfTest.run()
         #endif

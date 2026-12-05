@@ -16,7 +16,37 @@
 		5C4EDA000000000000000206 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4EDA000000000000000106 /* Support.swift */; };
 		5C4EDA000000000000000207 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5C4EDA000000000000000107 /* Assets.xcassets */; };
 		5C4EDA000000000000000208 /* www in Resources */ = {isa = PBXBuildFile; fileRef = 5C4EDA000000000000000108 /* www */; };
+		5C4EDA000000000000000209 /* Sounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4EDA00000000000000010A /* Sounds.swift */; };
+		5C4EDA00000000000000020A /* WidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4EDA00000000000000010B /* WidgetBridge.swift */; };
+		5C4EDA00000000000000020B /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4EDA000000000000000110 /* WidgetShared.swift */; };
+		5C4EDA000000000000000210 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4EDA000000000000000110 /* WidgetShared.swift */; };
+		5C4EDA000000000000000211 /* ScheduleWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4EDA000000000000000111 /* ScheduleWidget.swift */; };
+		5C4EDA000000000000000212 /* ScheduleWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5C4EDA000000000000000301 /* ScheduleWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5C4EDA000000000000000A01 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5C4EDA000000000000000600 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5C4EDA000000000000000501;
+			remoteInfo = ScheduleWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5C4EDA000000000000000703 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5C4EDA000000000000000212 /* ScheduleWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		5C4EDA000000000000000100 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -29,11 +59,25 @@
 		5C4EDA000000000000000107 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5C4EDA000000000000000108 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
 		5C4EDA000000000000000109 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5C4EDA00000000000000010A /* Sounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sounds.swift; sourceTree = "<group>"; };
+		5C4EDA00000000000000010B /* WidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridge.swift; sourceTree = "<group>"; };
+		5C4EDA00000000000000010C /* AppGroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppGroup.entitlements; sourceTree = "<group>"; };
+		5C4EDA000000000000000110 /* WidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShared.swift; sourceTree = "<group>"; };
+		5C4EDA000000000000000111 /* ScheduleWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleWidget.swift; sourceTree = "<group>"; };
+		5C4EDA000000000000000112 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5C4EDA000000000000000300 /* Schedule.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Schedule.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C4EDA000000000000000301 /* ScheduleWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ScheduleWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		5C4EDA000000000000000701 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C4EDA000000000000000711 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -47,6 +91,7 @@
 			isa = PBXGroup;
 			children = (
 				5C4EDA000000000000000401 /* Schedule */,
+				5C4EDA000000000000000403 /* ScheduleWidget */,
 				5C4EDA000000000000000402 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -61,6 +106,9 @@
 				5C4EDA000000000000000104 /* DataStore.swift */,
 				5C4EDA000000000000000105 /* Reminders.swift */,
 				5C4EDA000000000000000106 /* Support.swift */,
+				5C4EDA00000000000000010A /* Sounds.swift */,
+				5C4EDA00000000000000010B /* WidgetBridge.swift */,
+				5C4EDA00000000000000010C /* AppGroup.entitlements */,
 				5C4EDA000000000000000107 /* Assets.xcassets */,
 				5C4EDA000000000000000108 /* www */,
 				5C4EDA000000000000000109 /* Info.plist */,
@@ -72,8 +120,19 @@
 			isa = PBXGroup;
 			children = (
 				5C4EDA000000000000000300 /* Schedule.app */,
+				5C4EDA000000000000000301 /* ScheduleWidget.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		5C4EDA000000000000000403 /* ScheduleWidget */ = {
+			isa = PBXGroup;
+			children = (
+				5C4EDA000000000000000110 /* WidgetShared.swift */,
+				5C4EDA000000000000000111 /* ScheduleWidget.swift */,
+				5C4EDA000000000000000112 /* Info.plist */,
+			);
+			path = ScheduleWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -86,15 +145,34 @@
 				5C4EDA000000000000000700 /* Sources */,
 				5C4EDA000000000000000701 /* Frameworks */,
 				5C4EDA000000000000000702 /* Resources */,
+				5C4EDA000000000000000703 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5C4EDA000000000000000A00 /* PBXTargetDependency */,
 			);
 			name = Schedule;
 			productName = Schedule;
 			productReference = 5C4EDA000000000000000300 /* Schedule.app */;
 			productType = "com.apple.product-type.application";
+		};
+		5C4EDA000000000000000501 /* ScheduleWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C4EDA000000000000000802 /* Build configuration list for PBXNativeTarget "ScheduleWidget" */;
+			buildPhases = (
+				5C4EDA000000000000000710 /* Sources */,
+				5C4EDA000000000000000711 /* Frameworks */,
+				5C4EDA000000000000000712 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ScheduleWidget;
+			productName = ScheduleWidget;
+			productReference = 5C4EDA000000000000000301 /* ScheduleWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -107,6 +185,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					5C4EDA000000000000000500 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					5C4EDA000000000000000501 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -126,6 +207,7 @@
 			projectRoot = "";
 			targets = (
 				5C4EDA000000000000000500 /* Schedule */,
+				5C4EDA000000000000000501 /* ScheduleWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -137,6 +219,13 @@
 			files = (
 				5C4EDA000000000000000207 /* Assets.xcassets in Resources */,
 				5C4EDA000000000000000208 /* www in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C4EDA000000000000000712 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -154,10 +243,30 @@
 				5C4EDA000000000000000204 /* DataStore.swift in Sources */,
 				5C4EDA000000000000000205 /* Reminders.swift in Sources */,
 				5C4EDA000000000000000206 /* Support.swift in Sources */,
+				5C4EDA000000000000000209 /* Sounds.swift in Sources */,
+				5C4EDA00000000000000020A /* WidgetBridge.swift in Sources */,
+				5C4EDA00000000000000020B /* WidgetShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C4EDA000000000000000710 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C4EDA000000000000000210 /* WidgetShared.swift in Sources */,
+				5C4EDA000000000000000211 /* ScheduleWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5C4EDA000000000000000A00 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5C4EDA000000000000000501 /* ScheduleWidget */;
+			targetProxy = 5C4EDA000000000000000A01 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5C4EDA000000000000000900 /* Debug */ = {
@@ -224,8 +333,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Schedule/AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Schedule/Info.plist;
@@ -234,7 +344,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.0.0;
+				MARKETING_VERSION = 4.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.trolloberg.schedule;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -251,8 +361,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Schedule/AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Schedule/Info.plist;
@@ -261,9 +372,67 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.0.0;
+				MARKETING_VERSION = 4.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.trolloberg.schedule;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		5C4EDA000000000000000904 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Schedule/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ScheduleWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 4.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.trolloberg.schedule.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5C4EDA000000000000000905 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Schedule/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ScheduleWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 4.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.trolloberg.schedule.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -291,6 +460,15 @@
 			buildConfigurations = (
 				5C4EDA000000000000000902 /* Debug */,
 				5C4EDA000000000000000903 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C4EDA000000000000000802 /* Build configuration list for PBXNativeTarget "ScheduleWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C4EDA000000000000000904 /* Debug */,
+				5C4EDA000000000000000905 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -1,4 +1,4 @@
-// Tests für die iPhone-App (4.0): Die Brücke zur App wird nachgestellt (window.webkit.messageHandlers.schedule).
+// Tests für die iPhone-App (4.0/4.1): Die Brücke zur App wird nachgestellt (window.webkit.messageHandlers.schedule).
 // Geprüft wird: zweite Datenkopie und Wiederherstellen, Erinnerungen ohne Server, Sichern über die App,
 // Statusleiste, Tippgefühl, Texte ohne Server und Home-Bildschirm, Hinweis vor dem Ablauf, Abstände am Bildschirmrand.
 const { chromium } = require('playwright');
@@ -39,9 +39,9 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   /* ---------- 1. Start in der App ---------- */
   await p.goto(URL); await W(500);
   ok(await p.evaluate(() => NATIVE === true), 'NATIVE erkannt');
-  ok(await p.evaluate(() => APP_VERSION) === '4.0.0', 'Version 4.0.0');
+  ok(await p.evaluate(() => APP_VERSION) === '4.1.0', 'Version 4.1.0');
   const rdy = await last('ready');
-  ok(rdy && rdy.v === '4.0.0', 'ready gemeldet', JSON.stringify(rdy));
+  ok(rdy && rdy.v === '4.1.0', 'ready gemeldet', JSON.stringify(rdy));
   ok(await p.locator('.tut').count() === 1, 'Einführung beim ersten Start');
   ok(/Heute zeigt groß/.test(await p.locator('.tut').innerText()), 'Einführung: neuer Text zu Heute');
   ok((await p.evaluate(() => navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(r => r.length) : 0)) === 0, 'kein Service Worker in der App');
@@ -54,8 +54,8 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const sv = await last('save');
   ok(sv && typeof sv.env === 'string' && sv.mod > 0, 'save mit Kopie');
   const env = JSON.parse(sv.env);
-  ok(env.app === 'schedule' && env.version === '4.0.0' && env.mod === sv.mod, 'Kopie im Backup-Format', JSON.stringify(Object.keys(env)));
-  ok(env.data.slots.length === 11 && env.data.v === 5, 'Kopie enthält die Master-Woche');
+  ok(env.app === 'schedule' && env.version === '4.1.0' && env.mod === sv.mod, 'Kopie im Backup-Format', JSON.stringify(Object.keys(env)));
+  ok(env.data.slots.length === 11 && env.data.v === 6, 'Kopie enthält die Master-Woche');
   const ls = await p.evaluate(() => ({ d: localStorage.getItem('sp.data.v1'), m: +localStorage.getItem('sp.mod') }));
   ok(JSON.stringify(env.data) === ls.d, 'Kopie = Web-Speicher');
   ok(ls.m === sv.mod, 'gleicher Zeitstempel');
@@ -97,7 +97,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
     sessionStorage.setItem('env', JSON.stringify({ app: 'schedule', version: '3.2.0', mod: 5, data: d }));
   });
   await p.reload(); await W(400);
-  ok(await p.evaluate(() => D.v === 5 && D.todos.length === 1 && D.stat.n === 1 && D.set.theme === 'dark'), 'alte Kopie migriert');
+  ok(await p.evaluate(() => D.v === 6 && D.todos.length === 1 && D.stat.n === 1 && D.set.theme === 'dark'), 'alte Kopie migriert');
   ok(await p.evaluate(() => document.documentElement.getAttribute('data-theme')) === 'dark', 'dunkles Thema aus der Kopie schon beim Start');
   await p.click('#tabs [data-t="set"]'); await W(300);
   const barD = await last('bar');
@@ -137,7 +137,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   /* ---------- 6. Einstellungen in der App ---------- */
   await p.click('#tabs [data-t="set"]'); await W(300);
   let t = await p.locator('#page').innerText();
-  ok(/Version 4\.0\.0/.test(t), 'Version in den Einstellungen');
+  ok(/Version 4\.1\.0/.test(t), 'Version in den Einstellungen');
   ok(/Tägliche Sicherungen/i.test(t), 'Zeile Tägliche Sicherungen');
   ok(/Auf meinem iPhone › Schedule › Sicherungen/.test(t), 'Fußzeile nennt den Ordner');
   ok(!/läuft am/.test(t), 'kein Ablauf-Hinweis ohne Ablaufdatum');
@@ -153,7 +153,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const ex = await last('export');
   ok(ex && /^schedule-backup-\d{4}-\d\d-\d\d\.json$/.test(ex.name), 'export mit Dateiname', ex && ex.name);
   const exj = ex && JSON.parse(ex.text);
-  ok(exj && exj.app === 'schedule' && exj.version === '4.0.0' && exj.data.slots.length === 11, 'export enthält die Daten');
+  ok(exj && exj.app === 'schedule' && exj.version === '4.1.0' && exj.data.slots.length === 11, 'export enthält die Daten');
   await p.evaluate(() => window.__nativeExported(true)); await W(200);
   ok(/Backup gesichert/.test(await p.locator('#toast').innerText()), 'Meldung nach dem Sichern');
 
@@ -255,7 +255,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await clearMsgs();
   await tap('[data-a="logCopy"]', 200);
   const cp = await last('copy');
-  ok(cp && /Schedule 4\.0\.0/.test(cp.text) && /Probe/.test(cp.text), 'Protokoll kopieren über die App');
+  ok(cp && /Schedule 4\.1\.0/.test(cp.text) && /Probe/.test(cp.text), 'Protokoll kopieren über die App');
   await p.evaluate(() => { localStorage.removeItem('sp.log'); });
   // Neu laden über die App
   await clearMsgs();
@@ -274,6 +274,8 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await tap('[data-a="back"]', 500);
   await tap('[data-a="go"][data-p="push"]', 500);
   ok(await p.locator('[data-a="expToggle"]').count() === 1, 'Ablauf-Schalter da');
+  // iOS wurde noch nicht gefragt: Einschalten fragt nach (ist es schon erlaubt, schaltet 4.1 sofort ein, siehe t41)
+  await p.evaluate(() => setPushStatus({ st: 'notDetermined' }));
   await clearMsgs();
   await tap('[data-a="expToggle"]', 200);
   nf = await last('notify');

@@ -27,6 +27,9 @@ function openOcc(date, id){
     h += `</div></div>`;
     if (o.desc) h += `<div class="desc">${esc(o.desc)}</div>`;
     h += repeatCard(o);
+    // Deadlines, die in diesen Termin fallen
+    const dl = o.skipped ? [] : dlOf(o);
+    if (dl.length) h += `<div class="gh">Deadlines</div><div class="grp">${dl.map(t => `<button class="cell tap" data-a="otd" data-id="${t.id}"><span class="tile red">${I('flag')}</span><span class="cg"><span class="ct">${prioMark(t.prio)}${esc(t.title)}</span><span class="cs">${dlTime(t)} · ${leftTxt(dueAt(t), Date.now(), true)}</span></span>${CHEV}</button>`).join('')}</div>`;
     // Jedes To-Do ist direkt beschreibbar: einmalige ändern den Text, wiederkehrende nur für diesen Tag
     h += `<div class="gh">To-Dos</div><div class="grp tdo ${cc(o.color)}">`;
     h += items.map(it => `<div class="cell"><button class="ck${it.done ? ' on' : ''}" data-a="tg" data-k="${it.kind}" data-id="${esc(it.id)}" aria-label="${L('Erledigt', 'Done')}">${I('check', 'cm')}</button>${prioMark(it.prio)}`
@@ -59,7 +62,8 @@ function openOcc(date, id){
     blur: el => el.blur(),
     tmore: el => itemMenu(el),
     rtBack: () => { const m = D.rto[date] && D.rto[date][id]; if (m) for (const rid of Object.keys(m)) setRto(date, id, rid, { x: 0 }); upd(); },
-    addTd: () => todoPicker(date, id)
+    addTd: () => todoPicker(date, id),
+    otd: el => todoSheet(el.dataset.id)
   } });
   // Text übernehmen, sobald das Feld verlassen wird. Das Sheet wird dabei nicht neu gezeichnet,
   // damit ein Tippen auf einen anderen Knopf im selben Moment nicht verloren geht.
@@ -206,7 +210,7 @@ function slotEditor(cfg){
         Object.assign(live, vals, { days, rt });
         const r = D.ov[cfg.date] && D.ov[cfg.date].s[live.id]; if (r){ delete r.e; cleanOv(cfg.date); }
       }
-    } else if (scope === 'day'){ const id = uid(); ensureOv(f.day).x.push({ id, ...vals }); added = { k: f.day, id }; }
+    } else if (scope === 'day'){ const id = uid(); ensureOv(f.day).x.push({ id, ...vals }); added = { k: f.day, id }; tplAdd(D.tpl, { ...vals, dur: tmin(vals.end) - tmin(vals.start) }); }
     else {
       const id = uid(); D.slots.push({ id, ...vals, days, rt });
       const k = days.includes(wdOf(f.day)) ? f.day : week.find(x => days.includes(wdOf(x))); if (k) added = { k, id };
@@ -278,34 +282,41 @@ function rangeSkipSheet(){
 
 function todoSheet(id){
   const t = D.todos.find(x => x.id === id); if (!t) return;
-  const f = { title: t.title, note: t.note, due: t.due, at: t.at ? { ...t.at } : null, prio: t.prio || 0 };
+  const f = { title: t.title, note: t.note, due: t.due, dueT: t.dueT || null, at: t.at ? { ...t.at } : null, prio: t.prio || 0, flag: t.flag ? 1 : 0 };
   const body = () => {
     const o = f.at ? (() => { const x = findOcc(f.at.date, f.at.slot); return x && !x.skipped ? x : null; })() : null;
     return `<div class="grp" style="margin-top:4px"><div class="cell"><input class="fi" name="title" value="${esc(f.title)}" placeholder="${L('Titel', 'Title')}" maxlength="200" autocomplete="off"></div><div class="cell" style="align-items:flex-start"><textarea class="fi" name="note" placeholder="${L('Notiz', 'Note')}" maxlength="4000" style="min-height:80px">${esc(f.note)}</textarea></div></div>
     <div class="gh">${L('Priorität', 'Priority')}</div><div class="seg">${PRIO().map(([p, l]) => `<button class="${f.prio === p ? 'on' : ''}" data-a="prio" data-v="${p}">${p ? `<span class="prio p${p}">${'!'.repeat(p)}</span> ` : ''}${l}</button>`).join('')}</div>
+    <div class="grp mt"><div class="cell"><span class="tile orange">${I('flag')}</span><span class="cg">${L('Markieren', 'Flag')}<span class="cs">${L('Besonders wichtig, steht immer oben', 'Extra important, always on top')}</span></span><button class="sw${f.flag ? ' on' : ''}" data-a="flag" role="switch" aria-checked="${!!f.flag}" aria-label="${L('Markieren', 'Flag')}"></button></div></div>
     <div class="gh">${L('Planung', 'Planning')}</div><div class="grp">
       <button class="cell tap" data-a="pick">${o ? tile(o) : `<span class="tile">${I('wstart')}</span>`}<span class="cg"><span class="ct">${L('Blocker', 'Block')}</span><span class="cs${f.at && !o ? ' warn' : ''}">${o ? `${rel(o.date)} · ${fT(o.start)} · ${esc(o.title)}` : f.at ? L('Fällt aus, neu wählen', 'Skipped, choose again') : L('Noch keiner', 'None yet')}</span></span>${CHEV}</button>
       ${f.at ? `<button class="cell tap tint" data-a="unpick"><span class="cg">${L('Vom Blocker lösen', 'Remove from block')}</span></button>` : ''}
-      <div class="cell"><span class="tile orange">${I('alarm')}</span><span class="cg">${L('Fällig am', 'Due')}</span><input type="date" name="due" value="${f.due || ''}">${f.due ? `<button class="ib" data-a="nodue" aria-label="${L('Datum entfernen', 'Remove date')}">${I('x')}</button>` : ''}</div>
+      <div class="cell"><span class="tile red">${I('alarm')}</span><span class="cg">Deadline</span><input type="date" name="due" value="${f.due || ''}">${f.due ? `<button class="ib" data-a="nodue" aria-label="${L('Deadline entfernen', 'Remove deadline')}">${I('x')}</button>` : ''}</div>
+      ${f.due ? `<div class="cell"><span class="tile red">${I('time')}</span><span class="cg">${L('Uhrzeit', 'Time')}<span class="cs">${f.dueT ? leftTxt(atMs(f.due, tmin(f.dueT))) : L('Ohne Uhrzeit: bis Tagesende', 'No time: by the end of the day')}</span></span><input type="time" name="dueT" value="${f.dueT || ''}"></div>` : ''}
     </div>
-    <div class="gf">${L('Mit Blocker erscheint das To-Do genau dort zum Abhaken.', 'With a block, the to-do shows up right there to check off.')}</div>
+    <div class="gf">${L('Mit Blocker erscheint das To-Do genau dort zum Abhaken. Eine Deadline heißt: bis zu diesem Zeitpunkt erledigen. Der Blocker zu dieser Zeit bekommt eine rote Fahne.', 'With a block, the to-do shows up right there to check off. A deadline means: done by this time. The block at that time gets a red flag.')}</div>
     <div class="mt"><button class="abtn tint" data-a="done">${I('check')}${L('Erledigt', 'Done')}</button><button class="abtn red" data-a="del">${I('trash')}${L('To-Do löschen', 'Delete to-do')}</button></div>`;
   };
   // Übernehmen (ohne zu schließen). false = Titel fehlt
   const commit = () => {
     const title = f.title.trim(); if (!title){ toast(L('Bitte gib einen Titel ein.', 'Please enter a title.')); return false; }
     const live = D.todos.find(x => x.id === id); if (!live) return null;
-    Object.assign(live, { title: title.slice(0, 200), note: f.note.replace(/\s+$/, ''), due: f.due, at: f.at, prio: f.prio });
+    Object.assign(live, { title: title.slice(0, 200), note: f.note.replace(/\s+$/, ''), due: f.due, dueT: f.due && isTime(f.dueT) ? f.dueT : null, at: f.at, prio: f.prio, flag: f.flag });
     save(); return true;
   };
   const S = sheet({ title: 'To-Do', body: body(),
-    onInput: (name, v, el, ev) => { if (name === 'due'){ if (ev === 'change'){ f.due = isKey(v) ? v : null; S.set(body()); } } else if (name === 'title' || name === 'note') f[name] = v; },
+    onInput: (name, v, el, ev) => {
+      if (name === 'due'){ if (ev === 'change'){ f.due = isKey(v) ? v : null; if (!f.due) f.dueT = null; S.set(body()); } }
+      else if (name === 'dueT'){ if (ev === 'change'){ f.dueT = isTime(v) ? v : null; S.set(body()); } }
+      else if (name === 'title' || name === 'note') f[name] = v;
+    },
     onRight: () => { const r = commit(); if (r === false) return; S.close(); refreshAll(); },
     on: {
       // Blocker wählen: Die Wochenansicht öffnet sich, ein Tipp auf einen Blocker ordnet zu
       pick: () => { const r = commit(); if (r === false) return; closeSheets(); if (r) startAssign(id); else refreshAll(); },
       unpick: () => { f.at = null; S.set(body()); },
-      nodue: () => { f.due = null; S.set(body()); },
+      nodue: () => { f.due = null; f.dueT = null; S.set(body()); },
+      flag: () => { f.flag = f.flag ? 0 : 1; S.set(body()); },
       done: () => { if (commit() === false) return; S.close(); doneTodo(id); },
       prio: el => { f.prio = +el.dataset.v; S.set(body()); },
       del: () => { S.close(); withUndo(L('To-Do gelöscht', 'To-do deleted'), () => { D.todos = D.todos.filter(x => x.id !== id); }); }

@@ -8,11 +8,11 @@ let swallow = 0;          // den Klick, den eine beendete Geste noch auslöst, s
 
 function edEnter(k, id){
   if (!ED.on) histReset(JSON.stringify(D));   // neue Sitzung, neuer Verlauf
-  ED.on = true; ED.sel = k && id ? { k, id } : null; ED.cut = ED.dup = null;
+  ED.on = true; ED.sel = k && id ? { k, id } : null; ED.cut = ED.dup = ED.place = ED.last = null;
 }
 function edExit(r = true){
   if (!ED.on) return;
-  ED.on = false; ED.sel = ED.cut = ED.dup = null; histReset(null);
+  ED.on = false; ED.sel = ED.cut = ED.dup = ED.place = ED.last = null; histReset(null);
   if (r && ui.tab === 'week') keepView(render);
 }
 function histReset(cur){ HIST.past = []; HIST.next = []; HIST.cur = cur; }
@@ -33,18 +33,14 @@ A.edUndo = () => histGo(true);
 A.edRedo = () => histGo(false);
 A.edStart = () => { edEnter(); keepView(render); };
 A.edDone = () => edExit();
-A.edAdd = () => {
-  const ks = WK ? WK.days : weekKeys(ui.week);
-  const k = ED.sel && ks.includes(ED.sel.k) ? ED.sel.k : ks.includes(today()) ? today() : ks[0];
-  slotEditor({ mode: 'newWeek', day: k, week: ks, onAdd: (k2, id) => { if (ED.on) ED.sel = { k: k2, id }; } });
-};
+A.edAdd = () => { if (ED.place) A.plDone(); insertPicker(); };
 A.edTap = el => {
-  if (ED.cut || ED.dup) return;
+  if (ED.cut || ED.dup || ED.place) return;
   const k = el.dataset.d, id = el.dataset.id;
   if (ED.sel && ED.sel.k === k && ED.sel.id === id) blockMenu(k, id);
   else { ED.sel = { k, id }; render(); }
 };
-A.edBg = () => { if (ED.cut || ED.dup || !ED.sel) return; ED.sel = null; render(); };
+A.edBg = () => { if (ED.cut || ED.dup || ED.place || !ED.sel) return; ED.sel = null; render(); };
 A.edDel = el => applyDelete(el.dataset.d, el.dataset.id);
 A.edCutGo = () => applyCut();
 A.edCutX = () => { ED.cut = null; render(); };
@@ -115,47 +111,87 @@ function pushAside(list, s, e){
   }
   return { list: out, moved: out.filter(n => !list.includes(n)) };
 }
-// Löschen ohne Lücke: Was danach beginnt, rückt von unten nach oben auf
-function closeGap(list, x){
-  const others = list.filter(y => y.id !== x.id);
-  const anchor = Math.max(x.s, ...others.filter(y => y.s < x.s && y.e > x.s).map(y => y.e));
-  const rest = others.filter(y => y.s >= x.s), A = rest.length ? Math.max(0, Math.min(...rest.map(y => y.s)) - anchor) : 0;
-  return { list: others.map(y => y.s >= x.s ? { ...y, s: y.s - A, e: y.e - A } : y), A };
+// Aufsteh- und Schlafgrenze: frühester Beginn und spätestes Ende in der ganzen Master-Woche (zum Beispiel 06:30 und 22:30).
+// So gilt am Wochenende dieselbe Grenze wie unter der Woche, auch wenn dort erst mittags der erste Blocker steht.
+// Ohne Master-Woche gilt der Tag aus den Einstellungen. Was an diesem Tag schon früher oder später liegt, gehört dazu.
+// Über diese Grenzen wird nichts geschoben.
+function dayFrame(k, list = []){
+  const ms = D.slots;
+  let a = ms.length ? Math.min(...ms.map(x => tmin(x.start))) : dayS(), b = ms.length ? Math.max(...ms.map(x => tmin(x.end))) : dayE();
+  for (const y of list){ a = Math.min(a, y.s); b = Math.max(b, y.e); }
+  return [Math.max(0, a), Math.min(DAY_END, b)];
 }
-// Grenzen eines Tages: Tagesbeginn und -ende aus den Einstellungen, erweitert um Blocker, die schon früher oder später liegen
-function dayLim(list){
-  return [Math.max(0, Math.min(dayS(), ...list.map(y => y.s))), Math.min(DAY_END, Math.max(dayE(), ...list.map(y => y.e)))];
+// Eine Kette gegen eine Wand drücken (nach unten). chain = Blocker unterhalb der Kante, schon verschoben, nach Beginn sortiert.
+// Die Kette rutscht bis an die Wand. Dort stauen sich die Blocker, die Lücken dazwischen verschwinden (an der Wand zuerst).
+// Reicht das nicht, werden die Blocker ab der Wand der Reihe nach bis auf MINP gestaucht: erst der letzte, dann der vorletzte …
+// Ergebnis null: Die Kette passt nicht einmal gestaucht zwischen Kante und Wand.
+function packDown(chain, edge, wall){
+  const out = chain.map(y => ({ ...y })), n = out.length;
+  if (!n) return out;
+  let lim = wall;
+  for (let i = n - 1; i >= 0; i--){
+    const y = out[i];
+    if (y.e > lim){ const d = y.e - y.s; y.e = lim; y.s = lim - d; }
+    lim = Math.min(lim, y.s);
+  }
+  if (out[0].s >= edge) return out;
+  const room = wall - edge;
+  if (room < n * MINP) return null;
+  const dur = out.map(y => y.e - y.s);
+  let over = dur.reduce((a, b) => a + b, 0) - room;
+  for (let i = n - 1; i >= 0 && over > 0; i--){ const c = Math.min(dur[i] - MINP, over); if (c > 0){ dur[i] -= c; over -= c; } }
+  let t = wall;
+  for (let i = n - 1; i >= 0; i--){ out[i].e = t; out[i].s = t - dur[i]; t = out[i].s; }
+  return out;
 }
-// Dauer ändern ohne Lücke und ohne Überschreiben (x = alter Stand, ns/ne = neue Zeiten):
-// Verlängern schiebt die anschließenden Blocker weiter, Lücken fangen das Schieben auf.
-// Kürzen zieht die direkt anschließende Kette (Lücke höchstens MINP) um dieselbe Zeit nach.
-function resizePlan(others, x, ns, ne){
+// Dasselbe nach oben (gespiegelt): Kette oberhalb der Kante gegen die Aufstehgrenze
+const flipB = y => ({ ...y, s: -y.e, e: -y.s });
+function packUp(chain, edge, wall){
+  const r = packDown(chain.map(flipB).sort((a, b) => a.s - b.s || a.e - b.e), -edge, -wall);
+  return r && r.map(flipB);
+}
+// Dauer ändern (x = alter Stand, ns/ne = neue Zeiten, fr = Grenzen des Tages):
+// Kürzen ändert nur diesen Blocker, alle anderen bleiben, wo sie sind (die Zeit wird frei).
+// Verlängern schiebt alle Blocker darunter (oder darüber) gemeinsam wie eine Stange weiter, jeder behält seine Dauer.
+// An der Schlaf- oder Aufstehgrenze stauen sie sich und werden zuletzt gestaucht (packDown). null = passt nicht.
+function resizePlan(others, x, ns, ne, fr){
   const map = new Map();
-  const shiftChain = (list, gap, d, down) => {   // gap = Kante von x vorher, d = Verschiebung
-    if (d > 0 === down){
-      // Verlängern: kaskadierend schieben, wie beim Ausweichen
-      const done = [], edge = down ? gap + d : gap + d;
-      for (const y of list){
-        let v = down ? Math.max(y.s, edge) : Math.min(y.e, edge);
-        for (const p of done) if (down ? p.o.e <= y.s : p.o.s >= y.e) v = down ? Math.max(v, p.n.e) : Math.min(v, p.n.s);
-        const n = down ? (v === y.s ? y : { ...y, s: v, e: y.e + v - y.s }) : (v === y.e ? y : { ...y, s: y.s - (y.e - v), e: v });
-        done.push({ o: y, n }); if (n !== y) map.set(y.id, n);
-      }
-    } else {
-      // Kürzen: nur die anliegende Kette rückt nach
-      let cur = gap;
-      for (const y of list){
-        if (down ? y.s - cur > MINP : cur - y.e > MINP) break;
-        cur = down ? Math.max(cur, y.e) : Math.min(cur, y.s);
-        map.set(y.id, { ...y, s: y.s + d, e: y.e + d });
-      }
-    }
-  };
-  if (ne !== x.e) shiftChain(others.filter(y => y.s >= x.e).sort((a, b) => a.s - b.s || a.e - b.e), x.e, ne - x.e, true);
-  if (ns !== x.s) shiftChain(others.filter(y => y.e <= x.s).sort((a, b) => b.e - a.e || b.s - a.s), x.s, ns - x.s, false);
-  return others.map(y => map.get(y.id) || y);
+  if (ne > x.e){
+    const d = ne - x.e, r = packDown(others.filter(y => y.s >= x.e).sort((a, b) => a.s - b.s || a.e - b.e).map(y => ({ ...y, s: y.s + d, e: y.e + d })), ne, fr[1]);
+    if (!r) return null;
+    for (const n of r) map.set(n.id, n);
+  }
+  if (ns < x.s){
+    const d = x.s - ns, r = packUp(others.filter(y => y.e <= x.s).map(y => ({ ...y, s: y.s - d, e: y.e - d })), ns, fr[0]);
+    if (!r) return null;
+    for (const n of r) map.set(n.id, n);
+  }
+  return others.map(y => { const n = map.get(y.id); return n && (n.s !== y.s || n.e !== y.e) ? n : y; });
 }
-const outside = (list, lim) => list.some(y => y.s < lim[0] || y.e > lim[1]);
+// Verlängern nur so weit, wie alle geschobenen Blocker gestaucht (je MINP) noch zwischen die Grenzen passen
+function fitResize(others, x, ns, ne, fr){
+  const below = others.filter(y => y.s >= x.e).length, above = others.filter(y => y.e <= x.s).length;
+  ne = Math.min(ne, Math.max(x.e, fr[1] - below * MINP));
+  ns = Math.max(ns, Math.min(x.s, fr[0] + above * MINP));
+  return [ns, ne];
+}
+// Verschieben: Die anderen weichen aus (pushAside). Was dabei über eine Grenze rutschen würde, staut sich dort und wird gestaucht.
+function movePlan(list, s, e, fr){
+  const p = pushAside(list, s, e);
+  const dn = packDown(p.list.filter(y => y.s >= e).sort((a, b) => a.s - b.s || a.e - b.e), e, fr[1]);
+  const up = packUp(p.list.filter(y => y.s < e), s, fr[0]);
+  if (!dn || !up) return null;
+  const at = new Map([...dn, ...up].map(y => [y.id, y]));
+  return list.map(y => { const n = at.get(y.id); return n && (n.s !== y.s || n.e !== y.e) ? n : y; });
+}
+// Was eine neue Tagesliste gegenüber der alten bewegt und gestaucht hat (für die Meldung)
+function planInfo(before, plan){
+  const mv = plan.filter((y, i) => y !== before[i]), sq = mv.filter((y, i) => { const o = before.find(z => z.id === y.id); return o && y.e - y.s < o.e - o.s; }).length;
+  let t = '';
+  if (mv.length) t = mv.length === 1 ? L(', 1 Blocker verschoben', ', 1 block moved') : L(`, ${mv.length} Blocker verschoben`, `, ${mv.length} blocks moved`);
+  if (sq) t += sq === 1 ? L(', 1 davon gestaucht', ', 1 of them squeezed') : L(`, ${sq} davon gestaucht`, `, ${sq} of them squeezed`);
+  return t;
+}
 // Alles muss in den Tag passen; was nicht mehr hineinpasst, fällt aus
 function fitDay(list, lim = [0, DAY_END]){
   const keep = [], lost = [];
@@ -224,69 +260,42 @@ function commitDay(k, plan, lim){
 }
 
 /* ---------- Aktionen ---------- */
-// Verschieben (auch an einen anderen Tag) oder Kopie ablegen. Die anderen Blocker am Ziel weichen aus.
-// into = Blocker, in den der bewegte hineingelegt wird (lange darüber gehalten): Der wird dort geteilt.
-async function placeMove(k1, id, k2, s2, copy, into){
+// Verschieben (auch an einen anderen Tag) oder Kopie ablegen. Die anderen Blocker am Ziel weichen aus,
+// an der Aufsteh- und Schlafgrenze stauen sie sich und werden gestaucht. Es fällt nichts weg.
+function placeMove(k1, id, k2, s2, copy){
   const l1 = dayList(k1), x = l1.find(y => y.id === id);
   if (!x){ keepView(render); return; }
   const e2 = s2 + (x.e - x.s), sameDay = k1 === k2;
   const others = (sameDay ? l1 : dayList(k2)).filter(y => copy || y.id !== id);
-  const tg = into ? others.find(y => y.id === into) : null;
-  let plan, extra = '', lim;
-  if (tg){
-    const c = carve(others, s2, e2); plan = c.out;
-    extra = c.covered.some(y => y.id === tg.id) ? L(`, ersetzt ${q(tg.p.title)}`, `, replaces ${q(tg.p.title)}`) : L(`, in ${q(tg.p.title)}`, `, inside ${q(tg.p.title)}`);
-  } else {
-    lim = dayLim([...others, { s: s2, e: e2 }]);
-    const p = pushAside(others, s2, e2), lost = p.list.filter(y => y.s < lim[0] || y.e > lim[1]);
-    if (lost.length){
-      const one = lost.length === 1, names = lost.map(y => q(y.p.title)).join(', ');
-      const ok = await choose({
-        title: one ? L(`${names} passt nicht mehr ganz in den Tag`, `${names} no longer fits into the day`) : L(`${lost.length} Blocker passen nicht mehr ganz in den Tag`, `${lost.length} blocks no longer fit into the day`),
-        msg: L(`Beim Ausweichen rutscht ${one ? 'er' : 'sie'} über den Tag hinaus. Was nicht mehr hineinpasst, wird abgeschnitten, ein ganz verdrängter Blocker fällt an diesem Tag aus.`, `Making room pushes ${one ? 'it' : 'them'} past the day. Whatever no longer fits is cut off, a block pushed out completely is skipped on this day.`),
-        vertical: true,
-        buttons: [{ label: L('Trotzdem verschieben', 'Move anyway'), v: 1, cls: 'dl' }, { label: L('Abbrechen', 'Cancel'), v: null }]
-      });
-      if (!ok){ keepView(render); return; }
-    }
-    plan = p.list;
-    const n = p.moved.length - fitDay(p.moved, lim).lost.length;
-    if (n) extra = n === 1 ? L(', 1 Blocker weicht aus', ', 1 block made room') : L(`, ${n} Blocker weichen aus`, `, ${n} blocks made room`);
-  }
+  const fr = dayFrame(k2, sameDay ? l1 : others);
+  const plan = movePlan(others, s2, e2, fr);
+  if (!plan){ toast(L('Dort ist kein Platz mehr, auch nicht gestaucht.', 'There is no room left there, not even squeezed.')); keepView(render); return; }
+  const extra = planInfo(others, plan);
   const t = x.p.title, isNew = copy || !sameDay, nx = { ...x, id: isNew ? uid() : x.id, s: s2, e: e2, add: isNew };
   const msg = (copy ? L(`${q(t)} dupliziert: ${fD(k2)}, ${fR(s2, e2)}`, `${q(t)} duplicated: ${fD(k2)}, ${fR(s2, e2)}`)
     : sameDay ? L(`${q(t)} jetzt ${fR(s2, e2)}`, `${q(t)} now ${fR(s2, e2)}`)
     : L(`${q(t)} verschoben: ${fD(k2)}, ${fR(s2, e2)}`, `${q(t)} moved: ${fD(k2)}, ${fR(s2, e2)}`)) + extra;
   keepView(() => withUndo(msg, () => {
-    const r = commitDay(k2, [...plan, nx], lim), nid = r.ids[nx.id] || nx.id;
+    const r = commitDay(k2, [...plan, nx], [Math.min(fr[0], s2), Math.max(fr[1], e2)]), nid = r.ids[nx.id] || nx.id;
     if (!copy && !sameDay){ moveLinks(k1, id, k2, nid); commitDay(k1, l1.filter(y => y.id !== id)); }
     ED.sel = { k: k2, id: nid }; ED.dup = null;
   }));
 }
-// Dauer ändern: Die anliegenden Blocker rücken mit, nichts wird überschrieben, es entsteht keine Lücke
+// Dauer ändern: Kürzen lässt die anderen stehen, Verlängern schiebt die Blocker dahinter wie eine Stange (siehe resizePlan)
 function applyResize(k, id, ns, ne){
   const list = dayList(k), x = list.find(y => y.id === id);
   if (!x || (ns === x.s && ne === x.e)){ keepView(render); return; }
-  const others = list.filter(y => y.id !== id), lim = dayLim(list);
-  [ns, ne] = fitResize(others, x, ns, ne, lim);
-  if (ns === x.s && ne === x.e){ keepView(render); return; }
-  const plan = resizePlan(others, x, ns, ne), n = plan.filter((y, i) => y !== others[i]).length;
-  const extra = !n ? '' : n === 1 ? L(', 1 Blocker rückt mit', ', 1 block moved along') : L(`, ${n} Blocker rücken mit`, `, ${n} blocks moved along`);
-  keepView(() => withUndo(L(`${q(x.p.title)} jetzt ${fR(ns, ne)}`, `${q(x.p.title)} now ${fR(ns, ne)}`) + extra, () => { commitDay(k, [...plan, { ...x, s: ns, e: ne }], lim); ED.sel = { k, id }; }));
+  const others = list.filter(y => y.id !== id), fr = dayFrame(k, list);
+  [ns, ne] = fitResize(others, x, ns, ne, fr);
+  const plan = ns === x.s && ne === x.e ? null : resizePlan(others, x, ns, ne, fr);
+  if (!plan){ keepView(render); return; }
+  keepView(() => withUndo(L(`${q(x.p.title)} jetzt ${fR(ns, ne)}`, `${q(x.p.title)} now ${fR(ns, ne)}`) + planInfo(others, plan), () => { commitDay(k, [...plan, { ...x, s: ns, e: ne }], fr); ED.sel = { k, id }; }));
 }
-// Verlängern nur so weit, wie alle Blocker noch in den Tag passen
-function fitResize(others, x, ns, ne, lim){
-  ns = Math.max(ns, Math.min(lim[0], x.s)); ne = Math.min(ne, Math.max(lim[1], x.e));
-  while (ne > x.e && outside(resizePlan(others, x, x.s, ne), lim)) ne = Math.max(x.e, ne - 5);
-  while (ns < x.s && outside(resizePlan(others, x, ns, x.e), lim)) ns = Math.min(x.s, ns + 5);
-  return [ns, ne];
-}
+// Löschen: Die Zeit bleibt frei, kein anderer Blocker rückt nach
 function applyDelete(k, id){
   const list = dayList(k), x = list.find(y => y.id === id); if (!x) return;
-  const g = closeGap(list, x), t = x.p.title;
   if (ED.sel && ED.sel.k === k && ED.sel.id === id) ED.sel = null;
-  keepView(() => withUndo(g.A ? L(`${q(t)} gelöscht, alles danach ${fmtDur(g.A)} früher`, `${q(t)} deleted, everything after ${fmtDur(g.A)} earlier`) : L(`${q(t)} gelöscht`, `${q(t)} deleted`),
-    () => { commitDay(k, g.list); }));
+  keepView(() => withUndo(L(`${q(x.p.title)} gelöscht, die Zeit bleibt frei`, `${q(x.p.title)} deleted, the time stays free`), () => { commitDay(k, list.filter(y => y.id !== id)); }));
 }
 // Aufteilen: Schnittlinie setzen, dann teilen. Der untere Teil wird ein eigener Termin.
 function cutRange(x){ const st = Math.max(MINP, Math.min(D.set.snap, Math.floor((x.e - x.s) / 2))); return [x.s + st, x.e - st]; }
@@ -317,6 +326,7 @@ function blockMenu(k, id, pt){
     { label: L('Aufteilen', 'Split'), icon: 'cutO', fn: () => startCut(k, id) },
     { label: L('To-Do hinzufügen', 'Add to-do'), icon: 'todoAdd', fn: () => todoPicker(k, id) },
     { label: 'Details', icon: 'info', fn: () => openOcc(k, id) },
+    { label: L('Als eigenen Blocker merken', 'Save as your block'), icon: 'star', fn: () => rememberTpl(k, id) },
     '-',
     { label: L('Löschen', 'Delete'), icon: 'trash', danger: true, fn: () => applyDelete(k, id) }
   ];
@@ -340,6 +350,13 @@ page.addEventListener('pointerdown', e => {
   const t = e.target;
   if (t.closest('.edel')) return;
   const g = { pid: e.pointerId, pt: e.pointerType, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, t: Date.now() };
+  if (ED.on && ED.place){
+    // Einsetzen: Tippen setzt den Blocker dort ein, gedrückt halten zeigt ihn vorher und lässt ihn noch verschieben
+    if (!t.closest('.wk-b')) return;
+    G = { ...g, kind: 'pp', copy: true, k: null };
+    G.timer = setTimeout(() => { if (G && G.kind === 'pp'){ G.kind = 'place'; startPlace(G); } }, 260);
+    return;
+  }
   if (ED.on){
     const h = t.closest('.hdl'), c = t.closest('.cutl'), gh = t.closest('.ghost.pend');
     if (h){ const b = h.closest('.blk'); G = { ...g, kind: 'resize', edge: h.dataset.e, blk: b, k: b.dataset.d, id: b.dataset.id }; startResize(G); e.preventDefault(); return; }
@@ -373,6 +390,7 @@ window.addEventListener('pointermove', e => {
   g.lx = e.clientX; g.ly = e.clientY;
   const far = Math.hypot(g.lx - g.x0, g.ly - g.y0) > SLOP;
   if (g.kind === 'press'){ if (far){ clearTimeout(g.timer); if (g.sel) startMove(g); else G = null; } return; }   // sonst scrollt die Seite
+  if (g.kind === 'pp'){ if (far){ clearTimeout(g.timer); G = null; } return; }   // Einsetzen: Wischen scrollt
   if (g.kind === 'ready' || g.kind === 'menu'){ if (far){ if (g.close){ g.close(); g.close = null; } startMove(g); } return; }
   if (g.kind === 'dup0'){ if (Math.hypot(g.lx - g.x0, g.ly - g.y0) > 3) startGhost(g); return; }
   step(g); autoEdge(g);
@@ -382,10 +400,12 @@ function endG(e, cancel){
   G = null; clearTimeout(g.timer); stopAuto(); lockScroll(false);
   if (g.kind === 'press') return;
   swallow = Date.now() + 700;
+  if (g.kind === 'pp'){ if (!cancel) tapPlace(g); return; }
   if (cancel && g.kind !== 'menu'){ cleanG(g); keepView(render); return; }
   if (g.kind === 'ready') keepView(render);
   else if (g.kind === 'move' || g.kind === 'dup') dropMove(g);
   else if (g.kind === 'resize'){ cleanG(g); applyResize(g.k, g.id, g.ns, g.ne); }
+  else if (g.kind === 'place') dropPlace(g);
 }
 window.addEventListener('pointerup', e => endG(e, false));
 window.addEventListener('pointercancel', e => endG(e, true));
@@ -395,13 +415,12 @@ for (const [ev, cancel] of [['touchend', false], ['touchcancel', true]]) documen
   setTimeout(() => { if (G === g) endG({ pointerId: g.pid }, cancel); }, 120);
 }, { passive: true });
 // Während einer Geste darf die Seite nicht scrollen
-document.addEventListener('touchmove', e => { if (G && G.kind !== 'press' && e.cancelable) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (G && G.kind !== 'press' && G.kind !== 'pp' && e.cancelable) e.preventDefault(); }, { passive: false });
 page.addEventListener('contextmenu', e => { if (ui.tab === 'week' && e.target.closest('.blk')) e.preventDefault(); });
 document.addEventListener('pointerdown', () => { swallow = 0; }, true);
 document.addEventListener('click', e => { if (swallow && Date.now() < swallow){ swallow = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-function step(g){ if (g.kind === 'move' || g.kind === 'dup') moveTo(g); else if (g.kind === 'resize') resizeTo(g); else if (g.kind === 'cut') cutTo(g); }
+function step(g){ if (g.kind === 'move' || g.kind === 'dup') moveTo(g); else if (g.kind === 'resize') resizeTo(g); else if (g.kind === 'cut') cutTo(g); else if (g.kind === 'place') placeTo(g); }
 function cleanG(g){
-  clearTimeout(g.holdT); g.ins = null;
   if (g.cmap) for (const k of g.cmap.keys()) showPlan(g, k, null);   // ausgewichene Blocker zurück an ihren Platz
   const wk = $('.wk', page); if (wk) wk.classList.remove('drag');
   if (g.ghost) g.ghost.remove(); if (g.bub) g.bub.remove(); if (g.blk) g.blk.classList.remove('moving'); g.ghost = g.bub = null;
@@ -420,7 +439,6 @@ function makeGhost(g, o){
   const wk = $('.wk', page); if (wk) wk.classList.add('drag');
 }
 // Verschieben: Kopie folgt dem Finger, Ziel rastet an Tag und Raster ein, die anderen Blocker weichen live aus
-const HOLD_IN = 800;   // so lange über einem Blocker halten, um hineinzulegen
 function startMove(g){
   const o = findOcc(g.k, g.id), el = g.blk;
   if (!o || !el || !el.isConnected){ G = null; keepView(render); return; }
@@ -436,81 +454,56 @@ function startGhost(g){
   g.gh.style.visibility = 'hidden';
   makeGhost(g, o); capture(g); moveTo(g);
 }
-// Die anderen Blocker einer Spalte (ohne den bewegten) mit ihren Elementen, einmal pro Geste gelesen
+// Die anderen Blocker einer Spalte (ohne den bewegten) mit ihren Elementen und den Grenzen des Tages, einmal pro Geste gelesen
 function colOf(g, k){
   if (!g.cmap) g.cmap = new Map();
   let c = g.cmap.get(k);
   if (!c){
-    const el = [...page.querySelectorAll('.wk-c')].find(x => x.dataset.d === k);
-    const l = dayList(k).filter(y => g.copy || k !== g.k || y.id !== g.id);
-    c = { list: l, lim: dayLim(l), els: new Map(el ? [...el.querySelectorAll('.blk')].map(b => [b.dataset.id, b]) : []) };
+    const el = [...page.querySelectorAll('.wk-c')].find(x => x.dataset.d === k), all = dayList(k);
+    const l = all.filter(y => g.copy || k !== g.k || y.id !== g.id);
+    c = { list: l, lim: dayFrame(k, all), els: new Map(el ? [...el.querySelectorAll('.blk')].map(b => [b.dataset.id, b]) : []) };
     g.cmap.set(k, c);
   }
   return c;
 }
-// Vorschau: plan = neue Lage der anderen Blocker (null = wie gespeichert)
-function showPlan(g, k, plan){
+// Vorschau: plan = neue Lage der anderen Blocker (null = wie gespeichert). Gestauchte werden kürzer gezeichnet.
+// cover = [s, e) eines Blockers, der eingesetzt wird: Was er ganz überdeckt, wird markiert.
+function showPlan(g, k, plan, cover){
   const c = colOf(g, k), at = plan ? new Map(plan.map(y => [y.id, y])) : null;
-  const dur = g.e0 - g.s0, lim = g.s2 != null ? [Math.min(c.lim[0], g.s2), Math.max(c.lim[1], g.s2 + dur)] : c.lim;
   for (const y of c.list){
     const el = c.els.get(y.id); if (!el) continue;
-    const n = (at && at.get(y.id)) || y;
-    el.style.top = `${WK.Y(n.s)}px`;
-    el.classList.toggle('covered', n.s < lim[0] || n.e > lim[1]);   // fiele aus dem Tag
-    el.classList.toggle('tgt', !!(g.ins && g.ins.k === k && g.ins.id === y.id));
+    const n = (at && at.get(y.id)) || y, s = Math.max(n.s, WK.H0 * 60);
+    el.style.top = `${WK.Y(s)}px`; el.style.height = `${Math.max((n.e - s) * PPM, MINH) - 2}px`;
+    el.classList.toggle('sq', n.e - n.s < y.e - y.s);
+    el.classList.toggle('cov', !!cover && y.s >= cover[0] && y.e <= cover[1]);
+    el.classList.toggle('part', !!cover && !(y.s >= cover[0] && y.e <= cover[1]) && y.s < cover[1] && y.e > cover[0]);
   }
-}
-// Beim Hineinlegen: Start innerhalb des Ziel-Blockers, ohne winzige Reste davor oder danach
-function insPos(t, dur, raw){
-  const st = D.set.snap, c = [t.s, t.e - dur];
-  for (let m = t.s + st; m < t.e - dur; m += st) c.push(m);
-  let best = t.s, bd = Infinity;
-  for (const m of c){
-    const h = m - t.s, tl = t.e - dur - m;
-    if ((h && h < MINP) || (tl && tl < MINP) || Math.abs(m - raw) >= bd) continue;
-    bd = Math.abs(m - raw); best = m;
-  }
-  return best;
 }
 function moveTo(g){
   const col = colAt(g.lx); if (!col) return;
-  const k = col.dataset.d, dur = g.e0 - g.s0, lo = WK.H0 * 60, hi = Math.max(lo, Math.min(WK.H1 * 60, DAY_END) - dur);
-  const raw = yToMin(g.ly) - g.offM, M = 14 / PPM;
-  // Hineinlegen endet, wenn die Mitte des Blockers den Ziel-Blocker deutlich verlässt
-  if (g.ins && (g.ins.k !== k || raw + dur / 2 < g.ins.s - M || raw + dur / 2 > g.ins.e + M)){ g.ins = null; g.hold = null; }
-  const s = g.ins ? insPos(g.ins, dur, raw) : clamp(snapFrom(g.s0, raw), lo, hi);
-  const c = colOf(g, k), home = k === g.k && s === g.s0 && !g.copy;
+  const k = col.dataset.d, dur = g.e0 - g.s0, c = colOf(g, k), fr = c.lim;
+  const lo = Math.max(fr[0], WK.H0 * 60), hi = Math.max(lo, Math.min(fr[1], WK.H1 * 60, DAY_END) - dur);
+  let s = clamp(snapFrom(g.s0, yToMin(g.ly) - g.offM), lo, hi);
+  let home = k === g.k && s === g.s0 && !g.copy, plan = home ? null : movePlan(c.list, s, s + dur, fr);
+  if (!home && !plan){
+    // Hier passt er nicht hin, auch nicht gestaucht: an der letzten möglichen Stelle bleiben
+    if (g.k2 !== k || g.s2 == null) return;
+    s = g.s2; home = k === g.k && s === g.s0 && !g.copy; plan = home ? null : movePlan(c.list, s, s + dur, fr);
+  }
   if (g.pk && g.pk !== k) showPlan(g, g.pk, null);
   g.pk = k; g.k2 = k; g.s2 = s;
-  showPlan(g, k, g.ins || home ? null : pushAside(c.list, s, s + dur).list);
-  const l = col.offsetLeft, w = col.offsetWidth, pad = g.ins ? 7 : 2;
-  Object.assign(g.ghost.style, { left: `${l + pad}px`, width: `${w - 2 * pad}px`, top: `${WK.Y(s)}px` });
-  g.ghost.classList.toggle('in', !!g.ins);
-  const tt = g.ins ? g.ins.p.title : '', name = tt.length > 14 ? tt.slice(0, 13) + '…' : tt;
-  bubble(g, (g.ins ? `${L('In', 'Into')} ${name} · ` : g.k2 !== g.k ? WD_S()[wdOf(g.k2) - 1] + ' · ' : '') + fR(s, s + dur), l + w / 2, WK.Y(s) - 4);
-  if (!g.ins) holdCheck(g, c, s, dur);
-}
-// Lange über der Mitte eines anderen Blockers halten, dann darf der bewegte in ihn hinein (er wird dort geteilt)
-function holdCheck(g, c, s, dur){
-  const mid = s + dur / 2, t = c.list.find(y => { const q4 = (y.e - y.s) / 4; return dur <= y.e - y.s && mid >= y.s + q4 && mid <= y.e - q4; });
-  const id = t ? g.k2 + '|' + t.id : null;
-  if (id && g.hold === id && !autoV && Math.hypot(g.lx - g.hx, g.ly - g.hy) <= 10) return;
-  clearTimeout(g.holdT); g.hold = id; g.hx = g.lx; g.hy = g.ly;
-  if (!t || autoV) return;   // nicht während automatisch gescrollt wird
-  const k = g.k2;
-  g.holdT = setTimeout(() => {
-    if (G !== g || g.hold !== id || g.ins) return;
-    g.ins = { ...t, k }; moveTo(g);
-  }, HOLD_IN);
+  showPlan(g, k, plan);
+  const l = col.offsetLeft, w = col.offsetWidth;
+  Object.assign(g.ghost.style, { left: `${l + 2}px`, width: `${w - 4}px`, top: `${WK.Y(s)}px` });
+  bubble(g, (g.k2 !== g.k ? WD_S()[wdOf(g.k2) - 1] + ' · ' : '') + fR(s, s + dur), l + w / 2, WK.Y(s) - 4);
 }
 function dropMove(g){
-  const into = g.ins ? g.ins.id : null;
   cleanG(g);
   if (g.k2 == null){ keepView(render); return; }
   const unchanged = g.k2 === g.k && g.s2 === g.s0;
   if (g.copy && unchanged){ if (g.gh) g.gh.style.visibility = ''; return; }   // Kopie nur angetippt
   if (unchanged){ if (g.enter) keepView(render); return; }
-  placeMove(g.k, g.id, g.k2, g.s2, !!g.copy, into);
+  placeMove(g.k, g.id, g.k2, g.s2, !!g.copy);
 }
 // Dauer an den Griffen ändern, mit Vorschau auf die Nachbarn
 function startResize(g){
@@ -518,7 +511,7 @@ function startResize(g){
   if (!x){ G = null; return; }
   g.s0 = g.ns = x.s; g.e0 = g.ne = x.e;
   g.off = yToMin(g.y0) - (g.edge === 'top' ? x.s : x.e);   // Kante bewegt sich mit dem Finger, springt nicht zu ihm
-  g.others = list.filter(y => y.id !== g.id); g.x = x; g.lim = dayLim(list);
+  g.others = list.filter(y => y.id !== g.id); g.x = x; g.fr = dayFrame(g.k, list);
   g.cols = new Map([...g.blk.parentElement.querySelectorAll('.blk:not(.skip)')].map(b => [b.dataset.id, b]));
   g.wb = $('.wk-b', page);
   g.bub = document.createElement('div'); g.bub.className = 'tbub glass'; g.wb.appendChild(g.bub);
@@ -526,19 +519,113 @@ function startResize(g){
 }
 function resizeTo(g){
   const m = yToMin(g.ly) - g.off, mn = Math.max(MINP, Math.min(D.set.snap, 15)), Y = WK.Y;
-  if (g.edge === 'top') g.ns = clamp(snapFrom(g.s0, m), g.lim[0], g.e0 - mn);
-  else g.ne = clamp(snapFrom(g.e0, m), g.s0 + mn, g.lim[1]);
-  [g.ns, g.ne] = fitResize(g.others, g.x, g.ns, g.ne, g.lim);
-  Object.assign(g.blk.style, { top: `${Y(g.ns)}px`, height: `${Math.max((g.ne - g.ns) * PPM, MINH) - 2}px` });
-  // Vorschau: Die Nachbarn rücken live mit
-  const plan = resizePlan(g.others, g.x, g.ns, g.ne);
-  plan.forEach(n => {
+  if (g.edge === 'top') g.ns = clamp(snapFrom(g.s0, m), Math.min(g.fr[0], g.s0), g.e0 - mn);
+  else g.ne = clamp(snapFrom(g.e0, m), g.s0 + mn, Math.max(g.fr[1], g.e0));
+  [g.ns, g.ne] = fitResize(g.others, g.x, g.ns, g.ne, g.fr);
+  Object.assign(g.blk.style, { top: `${Y(Math.max(g.ns, WK.H0 * 60))}px`, height: `${Math.max((g.ne - Math.max(g.ns, WK.H0 * 60)) * PPM, MINH) - 2}px` });
+  // Vorschau: Die Blocker dahinter rücken live mit und werden an der Grenze gestaucht
+  const plan = resizePlan(g.others, g.x, g.ns, g.ne, g.fr) || g.others;
+  plan.forEach((n, i) => {
     const el = g.cols.get(n.id); if (!el) return;
-    el.classList.remove('covered');
-    el.style.top = `${Y(Math.max(n.s, WK.H0 * 60))}px`; el.style.height = `${Math.max((n.e - Math.max(n.s, WK.H0 * 60)) * PPM, MINH) - 2}px`;
+    const s = Math.max(n.s, WK.H0 * 60);
+    el.style.top = `${Y(s)}px`; el.style.height = `${Math.max((n.e - s) * PPM, MINH) - 2}px`;
+    el.classList.toggle('sq', n.e - n.s < g.others[i].e - g.others[i].s);
   });
   const col = g.blk.parentElement;
   bubble(g, fR(g.ns, g.ne), col.offsetLeft + col.offsetWidth / 2, Y(g.edge === 'top' ? g.ns : g.ne) - 30);
+}
+/* ---------- Einsetzen: eigene Blocker und Blocker der Master-Woche schnell in die Woche legen ---------- */
+// Der eingesetzte Blocker überdeckt, was in seiner Zeit liegt, und schiebt nichts. Ganz überdeckte fallen an dem Tag aus (mit Hinweis).
+function placeAt(g){
+  const col = colAt(g.lx); if (!col) return null;
+  const P = ED.place, k = col.dataset.d, lo = WK.H0 * 60, hi = Math.max(lo, Math.min(WK.H1 * 60, DAY_END) - P.dur);
+  return { k, s: clamp(snapM(yToMin(g.ly) - (g.offM || 0)), lo, hi) };
+}
+function startPlace(g){
+  const P = ED.place; if (!P){ G = null; return; }
+  g.s0 = 0; g.e0 = P.dur; g.offM = 6 / PPM;
+  makeGhost(g, P.p); capture(g); placeTo(g);
+  haptic('light');
+}
+function placeTo(g){
+  const P = ED.place, at = placeAt(g); if (!P || !at) return;
+  const { k, s } = at, e = s + P.dur, col = [...page.querySelectorAll('.wk-c')].find(x => x.dataset.d === k);
+  if (g.pk && g.pk !== k) showPlan(g, g.pk, null);
+  g.pk = k; g.k2 = k; g.s2 = s;
+  showPlan(g, k, null, [s, e]);
+  const l = col.offsetLeft, w = col.offsetWidth;
+  Object.assign(g.ghost.style, { left: `${l + 2}px`, width: `${w - 4}px`, top: `${WK.Y(s)}px` });
+  bubble(g, WD_S()[wdOf(k) - 1] + ' · ' + fR(s, e), l + w / 2, WK.Y(s) - 4);
+}
+function dropPlace(g){ cleanG(g); if (g.k2 != null) applyPlace(g.k2, g.s2); }
+function tapPlace(g){ const at = placeAt({ lx: g.x0, ly: g.y0, offM: 0 }); if (at) applyPlace(at.k, at.s); }
+async function applyPlace(k, s){
+  const P = ED.place; if (!P) return;
+  const e = Math.min(DAY_END, s + P.dur), list = dayList(k), c = carve(list, s, e), t = P.p.title;
+  const names = c.covered.map(y => q(y.p.title)).join(', '), one = c.covered.length === 1;
+  if (c.covered.length){
+    haptic('warn');
+    const ok = await choose({
+      title: one ? L(`${names} wird ganz überdeckt`, `${names} will be covered completely`) : L(`${c.covered.length} Blocker werden ganz überdeckt`, `${c.covered.length} blocks will be covered completely`),
+      msg: L(`${one ? '' : names + ': '}${one ? 'Er fällt' : 'Sie fallen'} am ${fD(k, { wd: 'long' })} aus, ${q(t)} kommt an ${one ? 'seine' : 'ihre'} Stelle. Das gilt nur für diesen Tag.`,
+        `${one ? '' : names + ': '}${one ? 'It is' : 'They are'} skipped on ${fD(k, { wd: 'long' })}, ${q(t)} takes ${one ? 'its' : 'their'} place. This day only.`),
+      buttons: [{ label: L('Einsetzen', 'Insert'), v: 1, cls: 'b' }, { label: L('Abbrechen', 'Cancel'), v: null }] });
+    if (!ok || !ED.place){ keepView(render); return; }
+  }
+  const part = list.filter(y => !c.covered.includes(y) && y.s < e && y.e > s).length;
+  const nx = { id: uid(), s, e, add: true, src: P.src || null, rt: !!P.src, p: { ...P.p } };
+  const msg = L(`${q(t)} eingesetzt: ${fD(k)}, ${fR(s, e)}`, `${q(t)} inserted: ${fD(k)}, ${fR(s, e)}`)
+    + (c.covered.length ? L(`, ersetzt ${names}`, `, replaces ${names}`) : '') + (part ? (part === 1 ? L(', überdeckt 1 Blocker teilweise', ', partly covers 1 block') : L(`, überdeckt ${part} Blocker teilweise`, `, partly covers ${part} blocks`)) : '');
+  keepView(() => withUndo(msg, () => {
+    const r = commitDay(k, [...c.out, nx]);
+    ED.last = { k, id: r.ids[nx.id] || nx.id };
+    if (P.tpl){ const x = D.tpl.find(y => y.id === P.tpl); if (x){ x.at = Date.now(); D.tpl.sort((a, b) => b.at - a.at); } }
+  }));
+  haptic('ok');
+}
+// Auswahl: eigene Blocker (zuletzt benutzte zuerst) und Blocker der Master-Woche
+function insertPicker(){
+  const ks = WK ? WK.days : weekKeys(ui.week);
+  const row = (o, kind) => `<div class="cell"><button class="cg pick" data-a="pick" data-k="${kind}" data-id="${esc(o.id)}">${tile(o)}<span class="cg"><span class="ct">${esc(o.title)}</span><span class="cs">${kind === 'tpl' ? fmtDur(o.dur) : `${fR(o.start, o.end)} · ${daysLabel(o.days)}`}</span></span></button>${kind === 'tpl' ? `<button class="ib" data-a="tmore" data-id="${esc(o.id)}" aria-label="${L('Mehr', 'More')}">${I('more')}</button>` : ''}</div>`;
+  const body = () => {
+    let h = `<div class="grp" style="margin-top:4px"><button class="cell tap tint" data-a="new">${I('plus')}<span class="cg">${L('Neuen Blocker anlegen', 'Create a new block')}</span></button></div>`;
+    h += `<div class="gh">${L('Eigene Blocker', 'Your blocks')}</div><div class="grp">${D.tpl.map(t => row(t, 'tpl')).join('') || `<div class="cell"><span class="cg muted">${L('Noch keine. Blocker, die du nur für einen Tag anlegst, landen automatisch hier.', 'None yet. Blocks you create for a single day show up here automatically.')}</span></div>`}</div>`;
+    const ms = D.slots.slice().sort((a, b) => a.title.localeCompare(b.title, LANG));
+    if (ms.length) h += `<div class="gh">${L('Aus der Master-Woche', 'From your master week')}</div><div class="grp">${ms.map(m => row(m, 'slot')).join('')}</div>`;
+    h += `<div class="gf">${L('Antippen, dann in der Woche auf Tag und Uhrzeit tippen. Der Blocker überdeckt, was dort liegt, und verschiebt nichts.', 'Tap one, then tap the day and time in the week. The block covers whatever is there and moves nothing.')}</div>`;
+    return h;
+  };
+  const S = sheet({ title: L('Blocker einsetzen', 'Insert a block'), body: body(), on: {
+    new: () => {
+      S.close();
+      const k = ED.sel && ks.includes(ED.sel.k) ? ED.sel.k : ks.includes(today()) ? today() : ks[0];
+      slotEditor({ mode: 'newWeek', day: k, week: ks, onAdd: (k2, id) => { if (ED.on) ED.sel = { k: k2, id }; } });
+    },
+    pick: el => {
+      const src = el.dataset.k === 'tpl' ? D.tpl.find(x => x.id === el.dataset.id) : slotById(el.dataset.id); if (!src) return;
+      const dur = el.dataset.k === 'tpl' ? src.dur : tmin(src.end) - tmin(src.start);
+      S.close();
+      ED.place = { p: { title: src.title, desc: src.desc || '', color: src.color, icon: src.icon }, src: el.dataset.k === 'slot' ? src.id : null, tpl: el.dataset.k === 'tpl' ? src.id : null, dur, dur0: dur };
+      ED.sel = ED.cut = ED.dup = null; ED.last = null;
+      keepView(render);
+    },
+    tmore: el => {
+      const id = el.dataset.id;
+      popMenu({ anchor: el, items: [{ label: L('Aus der Liste löschen', 'Remove from the list'), icon: 'trash', danger: true, fn: () => { D.tpl = D.tpl.filter(x => x.id !== id); save(); S.set(body()); } }] });
+    }
+  } });
+}
+A.plDur = el => {
+  const P = ED.place; if (!P) return;
+  const opts = [...new Set([P.dur0, 15, 30, 45, 60, 90, 120, 180])].sort((a, b) => a - b);
+  popMenu({ anchor: el, items: opts.map(m => ({ label: fmtDur(m), check: m === P.dur, fn: () => { P.dur = m; render(); } })) });
+};
+A.plDone = () => { if (!ED.place) return; ED.place = null; if (ED.last && findOcc(ED.last.k, ED.last.id)) ED.sel = ED.last; ED.last = null; keepView(render); };
+// Einen Blocker als eigenen Blocker merken, damit er später schnell eingesetzt werden kann
+function rememberTpl(k, id){
+  const o = findOcc(k, id); if (!o) return;
+  tplAdd(D.tpl, { title: o.title, desc: o.desc || '', color: o.color, icon: o.icon, dur: tmin(o.end) - tmin(o.start) });
+  save(); toast(L(`${q(o.title)} liegt jetzt unter ＋ bei deinen eigenen Blockern`, `${q(o.title)} is now under ＋ with your blocks`));
 }
 function cutTo(g){
   const c = ED.cut; if (!c) return;

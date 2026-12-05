@@ -1,4 +1,4 @@
-// Tests für 3.1: Ausweichen beim Verschieben, Hineinlegen nach langem Halten, Rückgängig/Wiederholen, keine Reste
+// Tests für 3.1/4.1: Ausweichen beim Verschieben (Stauchen an den Grenzen, kein Hineinlegen mehr), Rückgängig/Wiederholen, keine Reste
 const { chromium } = require('playwright');
 const URL = 'http://localhost:8099/stundenplan/';
 let pass = 0, fail = 0;
@@ -77,7 +77,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   ok(await occT(mon, essen) === '19:00-19:45', 'abendessen pushed', await occT(mon, essen));
   ok(await occT(mon, side) === '19:45-21:15', 'side hustle pushed', await occT(mon, side));
   ok(await occT(mon, abend) === '22:00-22:30', 'gap absorbs the push', await occT(mon, abend));
-  ok(/weichen aus/.test(await p.locator('#toast').innerText()), 'toast names pushed blocks', await p.locator('#toast').innerText());
+  ok(/3 Blocker verschoben/.test(await p.locator('#toast').innerText()), 'toast counts pushed blocks', await p.locator('#toast').innerText());
   ok(await dis('edUndo') === false && await dis('edRedo') === true, 'undo enabled after change');
   const D1 = await snapN();
 
@@ -95,7 +95,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   ok(await occT(mon, essen) === '18:45-19:30', 'abendessen pushed earlier too', await occT(mon, essen));
   const D2 = await snapN();
 
-  // 3) Lange über Arbeit (Di) halten: Hineinlegen, im Blocker frei bewegen, dann teilen
+  // 3) 4.1: Langes Halten über Arbeit (Di) legt nicht mehr hinein. Arbeit weicht aus und staut sich an der Aufstehgrenze (06:30).
   await show(13 * 60); await W(150);
   await sel(tue, heim);
   await show(13 * 60); await W(150);
@@ -109,39 +109,29 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   ok(await p.locator('.blk.tgt').count() === 0, 'no insert before holding long');
   ok(await topOf(tue, arbeit) !== await Yv(7 * 60 + 30), 'arbeit moved aside first', await topOf(tue, arbeit));
   await W(900);
-  ok(await p.locator('.blk.tgt').count() === 1, 'insert mode after hold');
-  ok(await topOf(tue, arbeit) === await Yv(7 * 60 + 30), 'arbeit back in place under the block', await topOf(tue, arbeit));
-  ok(await p.locator('.ghost.in').count() === 1, 'ghost shows inside');
-  ok(/In Arbeit/.test(await p.locator('.tbub').innerText()), 'bubble names target', await p.locator('.tbub').innerText());
-  await p.screenshot({ path: '/tmp/claude-0/shots33/m2-insert.png' });
-  // innerhalb von Arbeit nach oben ziehen: bleibt in Arbeit (kein Ausweichen)
-  ty = await yOf(10 * 60 + 3) + off;
-  await glide(gx, await yOf(12 * 60) + off, gx, ty, 12);
-  await W(100);
-  ok(await p.locator('.blk.tgt').count() === 1, 'still inside while moving within');
-  ok(await p.evaluate(() => G && G.s2) === 10 * 60, 'snapped inside arbeit', await p.evaluate(() => G && G.s2));
-  ok(await topOf(tue, morgen) === await Yv(6 * 60 + 30), 'others stay while inside');
-  // wieder auf 12:00 und loslassen
-  await glide(gx, ty, gx, await yOf(12 * 60) + off, 12);
+  ok(await p.locator('.blk.tgt').count() === 0, 'no insert after holding long either (removed in 4.1)');
+  ok(await p.locator('.ghost.in').count() === 0, 'ghost never shows inside');
+  ok(await topOf(tue, arbeit) === await Yv(6 * 60 + 35), 'arbeit stays moved aside, squeezed at the wake-up limit', await topOf(tue, arbeit));
+  ok(!/In Arbeit/.test(await p.locator('.tbub').innerText()), 'bubble shows only the time', await p.locator('.tbub').innerText());
+  await p.screenshot({ path: '/tmp/claude-0/shots33/m2-noinsert.png' });
   await W(80); await touch('touchEnd'); await W(500);
   const tl = await p.evaluate(k => occ(k).filter(o => !o.skipped).map(o => o.title + ' ' + o.start + '-' + o.end), tue);
-  ok(tl.includes('Arbeit 07:30-12:00') && tl.includes('Heimweg 12:00-12:30') && tl.includes('Arbeit 12:30-16:00'), 'arbeit split around heimweg', tl.join(' | '));
-  ok(tl.includes('Morgenroutine 06:30-07:00'), 'others untouched', tl.join(' | '));
-  ok(/in „Arbeit“/.test(await p.locator('#toast').innerText()), 'toast says inside', await p.locator('#toast').innerText());
+  ok(tl.includes('Morgenroutine 06:30-06:35') && tl.includes('Arbeit 06:35-12:00') && tl.includes('Heimweg 12:00-12:30'), 'arbeit and morning routine squeezed in order at the limit', tl.join(' | '));
+  ok(tl.includes('Abendessen 18:45-19:30') && tl.filter(t => t.startsWith('Arbeit')).length === 1, 'nothing split, rest untouched', tl.join(' | '));
+  ok(/2 davon gestaucht/.test(await p.locator('#toast').innerText()), 'toast says squeezed', await p.locator('#toast').innerText());
   const D3 = await snapN();
 
-  // 4) Hineinlegen endet, wenn man den Blocker verlässt (andere Spalte), zurück an den Start = keine Änderung
+  // 4) Über Arbeit (Mi) halten, in eine andere Spalte und zurück an den Start = keine Änderung
   await show(12 * 60); await W(150);
   await sel(wed, heim); await show(14 * 60); await W(150);
   r = await rect(wed, heim);
   gx = r.x + 8; off = Math.round(r.h / 2);
   await touch('touchStart', gx, r.top + off); await W(40);
   await glide(gx, r.top + off, gx, await yOf(11 * 60) + off, 14); await W(1100);
-  ok(await p.locator('.blk.tgt').count() === 1, 'insert on wednesday');
+  ok(await p.locator('.blk.tgt').count() === 0, 'no insert on wednesday');
   const tx = await colX(thu);
   await glide(gx, await yOf(11 * 60) + off, tx, await yOf(11 * 60) + off, 6); await W(150);
-  ok(await p.locator('.blk.tgt').count() === 0, 'leaving the column ends insert');
-  ok(await p.evaluate(() => !G.ins), 'insert state cleared');
+  ok(await topOf(wed, arbeit) === await Yv(7 * 60 + 30), 'leaving the column puts arbeit back', await topOf(wed, arbeit));
   await glide(tx, await yOf(11 * 60) + off, gx, r.top + off, 14); await W(80);
   await touch('touchEnd'); await W(500);
   ok(await occT(wed, heim) === '16:00-16:30' && await occT(wed, arbeit) === '07:30-16:00', 'back home = nothing changed', await occT(wed, heim));
@@ -195,15 +185,12 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   // Tagesansicht zeigt es weiter als ausgefallen (zum Wiedereinplanen)
   await p.screenshot({ path: '/tmp/claude-0/shots33/m3-noghost.png' });
 
-  // 8) Rutscht ein Blocker über Mitternacht, wird vorher gefragt
+  // 8) 4.1: Nichts rutscht mehr über die Grenze des Tages. Was dort ankommt, staut sich und wird gestaucht (keine Rückfrage).
   await p.evaluate(k => { const o = ensureOv(k); o.x.push({ id: 'xA', title: 'Spät A', desc: '', start: '22:00', end: '23:30', color: 'blue', icon: 'moon' }, { id: 'xB', title: 'Spät B', desc: '', start: '20:00', end: '21:00', color: 'red', icon: 'star' }); save(); edEnter(); render(); }, thu); await W(300);
   await p.evaluate(k => { placeMove(k, 'xB', k, 22 * 60 + 15, false); }, thu); await W(500);
-  ok(await p.locator('.layer.al').count() === 1 && /passt nicht mehr/.test(await p.locator('.layer.al').innerText()), 'lost prompt', await p.locator('.layer.al').innerText().catch(() => ''));
-  await p.click('.layer.al button:has-text("Abbrechen")'); await W(500);
-  ok(await occT(thu, 'xB') === '20:00-21:00', 'cancel keeps it');
-  await p.evaluate(k => { placeMove(k, 'xB', k, 22 * 60 + 15, false); }, thu); await W(500);
-  await p.click('.layer.al button:has-text("Trotzdem")'); await W(500);
-  ok(await occT(thu, 'xB') === '22:15-23:15' && await occT(thu, 'xA') === '23:15-23:30', 'move anyway, rest cut at day end (latest block)', await occT(thu, 'xA'));
+  ok(await p.locator('.layer.al').count() === 0, 'no prompt any more');
+  ok(await occT(thu, 'xB') === '22:15-23:15' && await occT(thu, 'xA') === '23:15-23:30', 'spät A squeezed at the latest end of the day', await occT(thu, 'xB') + ' ' + await occT(thu, 'xA'));
+  ok(/gestaucht/.test(await p.locator('#toast').innerText()), 'toast says squeezed', await p.locator('#toast').innerText());
   await p.click('[data-a="edDone"]'); await W(300);
 
   console.log(errs.length ? errs.join('\n') : 'NO ERRORS');

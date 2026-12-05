@@ -11,26 +11,107 @@ const b64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat
 const u8b64u = a => btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 function idb(){ return new Promise((res, rej) => { const r = indexedDB.open('schedule', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 async function idbSet(k, v){ const db = await idb(); try { await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); } finally { db.close(); } }
-// Erinnerungen der nächsten Wochen (Zeitpunkt, Titel, Text)
-function notifyPlan(days = 28){
-  const out = [], now = Date.now(), lead = D.set.push.lead || 0, k0 = today();
+// Welche Blocker erinnern: Master-Blocker einzeln abschaltbar (off), eingesetzte Kopien folgen ihrem Master-Blocker,
+// einmalige Blocker ohne Vorlage gemeinsam (x)
+function blkWants(o, p = D.set.push){
+  const sid = o.extra ? o.src : o.id;
+  return sid && slotById(sid) ? !p.off.includes(sid) : !!p.x;
+}
+const anyPush = (p = D.set.push) => !!(p.on || p.td || p.dl || p.day || (NATIVE && p.exp));
+const leadTxt = m => m >= 1440 ? L('1 Tag', '1 day') : m >= 60 ? L(`${m / 60} Std.`, `${m / 60} h`) : L(`${m} Min.`, `${m} min`);
+const listTxt = (a, n = 3) => a.slice(0, n).join(', ') + (a.length > n ? L(` und ${a.length - n} mehr`, ` and ${a.length - n} more`) : '');
+// Alle Erinnerungen der nächsten Tage: Blocker-Beginn, offene To-Dos, Deadlines und Tagesüberblick.
+// Jede hat eine Art (kind), einen Ton (snd) und eine feste Kennung (tag), damit iOS sie sauber ersetzen kann.
+// f überschreibt einzelne Schalter (zum Beispiel beim Einschalten, bevor er gespeichert ist).
+function notifyPlan(days = 28, f = {}){
+  const p = { ...D.set.push, ...f }, out = [], now = Date.now(), k0 = today(), soon = now + 30000;
+  const lead = p.lead || 0;
   for (let i = 0; i < days; i++){
-    const k = addD(k0, i), d = pd(k);
-    for (const o of occ(k)){
-      if (o.skipped) continue;
-      const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, tmin(o.start) - lead).getTime();
-      if (t <= now + 30000) continue;
-      const open = todoItems(o).filter(x => !x.done).length;
-      out.push({ t, tag: `${k}-${o.id}`,
-        title: lead ? L(`In ${lead} Min.: ${o.title}`, `In ${lead} min: ${o.title}`) : o.title,
-        body: [fR(o.start, o.end), open ? (open === 1 ? '1 To-Do' : `${open} To-Dos`) : '', o.desc ? o.desc.split('\n')[0].slice(0, 90) : ''].filter(Boolean).join(' · ') });
+    const k = addD(k0, i), d = pd(k), at = m => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime();
+    const list = occ(k).filter(o => !o.skipped);
+    if (p.day && (list.length || D.todos.some(t => t.due === k))){
+      const t = at(tmin(p.dayT));
+      if (t > soon){
+        const td = list.reduce((n, o) => n + todoItems(o).filter(x => !x.done).length, 0), dl = D.todos.filter(x => x.due === k).sort((a, b) => dueAt(a) - dueAt(b));
+        const first = list.find(o => tmin(o.start) >= tmin(p.dayT));
+        const parts = [list.length === 1 ? L('1 Blocker', '1 block') : L(`${list.length} Blocker`, `${list.length} blocks`)];
+        if (td) parts.push(td === 1 ? '1 To-Do' : `${td} To-Dos`);
+        if (dl.length) parts.push(`Deadline: ${listTxt(dl.map(x => x.title + (x.dueT ? ' ' + fT(x.dueT) : '')), 2)}`);
+        out.push({ t, tag: `day-${k}`, kind: 'day', snd: p.days,
+          title: L('Dein Tag heute', 'Your day today'),
+          body: parts.join(' · ') + (first ? L(`. Los geht es um ${fT(first.start)} mit ${first.title}.`, `. Starts at ${fT(first.start)} with ${first.title}.`) : '') });
+      }
+    }
+    for (const o of list){
+      const t = at(tmin(o.start) - lead);
+      if (t <= soon) continue;
+      const open = todoItems(o).filter(x => !x.done).sort((a, b) => (b.prio || 0) - (a.prio || 0));
+      if (p.on && blkWants(o, p)){
+        const tds = !open.length ? '' : p.td ? `To-Do: ${listTxt(open.map(x => x.title))}` : open.length === 1 ? '1 To-Do' : `${open.length} To-Dos`;
+        out.push({ t, tag: `blk-${k}-${o.id}`, kind: 'blk', snd: p.snd,
+          title: lead ? L(`In ${lead} Min.: ${o.title}`, `In ${lead} min: ${o.title}`) : o.title,
+          body: [fR(o.start, o.end), tds, o.desc ? o.desc.split('\n')[0].slice(0, 90) : ''].filter(Boolean).join(' · ') });
+      } else if (p.td && open.length){
+        out.push({ t, tag: `td-${k}-${o.id}`, kind: 'td', snd: p.tds,
+          title: open.length === 1 ? L(`To-Do in ${o.title}`, `To-do in ${o.title}`) : L(`${open.length} To-Dos in ${o.title}`, `${open.length} to-dos in ${o.title}`),
+          body: `${fR(o.start, o.end)} · ${listTxt(open.map(x => x.title))}` });
+      }
+    }
+  }
+  // Deadlines: zu den gewählten Zeiten vorher, wahlweise nur für wichtige (Priorität ab mittel oder markiert)
+  if (p.dl){
+    const end = pd(addD(k0, days)).getTime();
+    for (const x of D.todos){
+      const due = dueAt(x); if (!due || due >= end || (p.dlP && !important(x))) continue;
+      for (const m of p.dlL){
+        const t = due - m * 6e4; if (t <= soon) continue;
+        out.push({ t, tag: `dl-${x.id}-${m}`, kind: 'dl', snd: p.dls, due,
+          title: m ? L(`Deadline in ${leadTxt(m)}: ${x.title}`, `Deadline in ${leadTxt(m)}: ${x.title}`) : L(`Deadline jetzt: ${x.title}`, `Deadline now: ${x.title}`),
+          body: [`${rel(x.due)}${x.dueT ? ', ' + fT(x.dueT) : L(', bis Tagesende', ', end of day')}`, x.prio ? L(`Priorität ${PRIO()[x.prio][1].toLowerCase()}`, `${PRIO()[x.prio][1]} priority`) : '', x.flag ? L('markiert', 'flagged') : '', x.note ? x.note.split('\n')[0].slice(0, 80) : ''].filter(Boolean).join(' · ') });
+      }
     }
   }
   return out.sort((a, b) => a.t - b.t);
 }
+// Auswahl für iOS (höchstens N_MAX): Ablauf-Hinweise immer, Deadlines bekommen bis zu DL_RES feste Plätze,
+// der Rest der Reihe nach. Passt nicht alles, kommt zur ersten fehlenden Erinnerung ein Hinweis, die App zu öffnen.
+const DL_RES = 12;
+function pickPlan(ex, items, max){
+  const dl = items.filter(x => x.kind === 'dl').slice(0, DL_RES), keep = new Set([...ex, ...dl]);
+  for (const x of items){ if (keep.size >= max) break; keep.add(x); }
+  const chosen = [...keep].sort((a, b) => a.t - b.t), miss = items.find(x => !keep.has(x));
+  return { chosen, hintAt: miss ? miss.t : 0 };
+}
+/* ---------- iPhone-App: Widgets für den Home-Bildschirm ---------- */
+// Die Widgets bekommen den Plan der nächsten 7 Tage (Zeiten in ms, Titel, Farben, Symbol, offene To-Dos, Deadlines).
+// Sie zeichnen sich damit selbst zu jedem Beginn und Ende eines Blockers neu, auch wenn die App zu ist.
+const WIDGET_KEY = 'sp.widget';
+function widgetData(days = 7){
+  const k0 = today(), out = { v: 1, gen: Date.now(), lang: LANG, h12: use12(), days: [] };
+  for (let i = 0; i < days; i++){
+    const k = addD(k0, i), d = pd(k), at = m => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime();
+    const list = occ(k).filter(o => !o.skipped);
+    const b = list.map(o => ({ s: at(tmin(o.start)), e: at(tmin(o.end)), t: o.title, c: colHex(o.color, false), cd: colHex(o.color, true), i: o.icon,
+      n: todoItems(o).filter(x => !x.done).length, dl: dlsIn(k, tmin(o.start), tmin(o.end)).length ? 1 : 0 }));
+    const td = i < 2 ? list.flatMap(o => todoItems(o).filter(x => !x.done).map(x => ({ t: x.title, p: x.prio || 0, f: x.flag ? 1 : 0, b: o.title, s: at(tmin(o.start)), c: colHex(o.color, false) }))) : [];
+    const dl = D.todos.filter(x => x.due === k).map(x => ({ t: x.title, at: dueAt(x), p: x.prio || 0, f: x.flag ? 1 : 0, tm: x.dueT ? 1 : 0 }));
+    out.days.push({ k, b, td, dl });
+  }
+  return out;
+}
+let widT = 0;
+function scheduleWidget(delay = 1500){ if (!NATIVE) return; clearTimeout(widT); widT = setTimeout(() => safe('widget', widgetSync), delay); }
+function widgetSync(){ if (NATIVE) post('widget', { json: JSON.stringify(widgetData()) }); }
+function widgetStat(){ try { return JSON.parse(localStorage.getItem(WIDGET_KEY) || '{}') || {}; } catch (e) { return {}; } }
+window.__nativeWidget = r => {
+  if (!r || typeof r !== 'object') return;
+  try { localStorage.setItem(WIDGET_KEY, JSON.stringify({ ok: !!r.ok, why: String(r.why || ''), group: String(r.group || ''), ext: !!r.ext, at: Date.now() })); } catch (e) {}
+  if (ui.tab === 'set' && ui.sub[ui.sub.length - 1] === 'widgets' && !stack.length) safe('widget', render);
+};
 let pushT = null;
 function schedulePush(){
-  if (NATIVE){ const p = D.set.push; if (!p.on && !p.exp && !nOn) return; clearTimeout(pushT); pushT = setTimeout(() => safe('notify', () => nativeSync()), 1200); return; }
+  scheduleWidget();
+  if (NATIVE){ if (!anyPush() && !nOn) return; clearTimeout(pushT); pushT = setTimeout(() => safe('notify', () => nativeSync()), 1200); return; }
   if (!D.set.push.on) return; clearTimeout(pushT); pushT = setTimeout(() => pushSync().catch(() => {}), 2500);
 }
 /* ---------- iPhone-App: Erinnerungen direkt vom iPhone (lokale Mitteilungen, ohne Server und ohne Internet) ---------- */
@@ -45,22 +126,23 @@ function expPlan(){
   if (!e) return out;
   for (const h of [48, 24, 3]){
     const t = e - h * 3600e3; if (t <= now + 30000) continue;
-    out.push({ t, tag: 'exp-' + h, title: L('Schedule läuft bald ab', 'Schedule expires soon'),
+    out.push({ t, tag: 'exp-' + h, kind: 'exp', snd: 'std', title: L('Schedule läuft bald ab', 'Schedule expires soon'),
       body: L(`Am ${expWhen()} läuft die App ab. Erneuere sie vorher am Computer. Deine Daten bleiben erhalten.`, `The app expires on ${expWhen()}. Renew it on your computer before then. Your data stays.`) });
   }
   return out;
 }
-// Plan an die App geben. ask = 'on' oder 'exp': vorher um Erlaubnis fragen (nur direkt nach einem Tipp auf den Schalter).
+// Plan an die App geben. ask = Name eines Schalters (on, td, dl, day, exp): vorher um Erlaubnis fragen
+// (nur direkt nach einem Tipp auf den Schalter). Dieser Schalter zählt dabei schon als an.
 function nativeSync(ask){
   if (!ask && nAsk) return 0;   // Solange iOS noch auf die Antwort wartet, nichts dazwischenschicken
-  const p = D.set.push, on = !!(p.on || p.exp || ask);
+  const p = D.set.push, f = ask ? { [ask]: 1 } : {}, on = anyPush({ ...p, ...f });
   nOn = on;
   if (!on){ post('notify', { on: 0, rid: ++nRid }); return nRid; }
-  const ex = p.exp || ask === 'exp' ? expPlan() : [], bl = p.on || ask === 'on' ? notifyPlan(28) : [];
-  const room = N_MAX - ex.length - 1, cut = bl.length > room;
+  const ex = p.exp || ask === 'exp' ? expPlan() : [], items = notifyPlan(28, f);
+  const { chosen, hintAt } = pickPlan(ex, items, N_MAX - 1);
   post('notify', { on: 1, ask: ask ? 1 : 0, rid: ++nRid,
-    plan: [...ex, ...bl.slice(0, room)].map(x => ({ t: x.t, id: x.tag, title: x.title, body: x.body })),
-    hint: cut ? L('Öffne Schedule kurz, damit weitere Erinnerungen geplant werden.', 'Open Schedule briefly so more reminders can be planned.') : '' });
+    plan: chosen.map(x => ({ t: x.t, id: x.tag, title: x.title, body: x.body, snd: x.snd || 'std', kind: x.kind || 'exp' })),
+    hint: hintAt ? L('Öffne Schedule kurz, damit weitere Erinnerungen geplant werden.', 'Open Schedule briefly so more reminders can be planned.') : '', hintAt });
   return nRid;
 }
 function nativeAsk(kind){
@@ -79,7 +161,7 @@ window.__nativeNotify = r => {
   // ausschalten, damit das Einschalten die Frage von iOS auslöst und niemand glaubt, es werde schon erinnert
   else if (!nAsk && !ED.on && String(r.status) === 'notDetermined'){
     const p = D.set.push;
-    if (p.on || p.exp){ p.on = 0; p.exp = 0; save(); if (ui.tab === 'set' && !stack.length) safe('notify', render); return; }
+    if (p.on || p.exp || p.td || p.dl || p.day){ p.on = p.exp = p.td = p.dl = p.day = 0; save(); if (ui.tab === 'set' && !stack.length) safe('notify', render); return; }
   }
   if (ui.tab === 'set' && ui.sub[ui.sub.length - 1] === 'push' && !stack.length) safe('notify', render);
 };
@@ -87,10 +169,13 @@ async function nativeToggle(f){
   const p = D.set.push;
   if (p[f]){ p[f] = 0; save(); render(); return; }   // save() gleicht die Erinnerungen ab
   if (nAsk) return;
+  // Schon erlaubt: sofort einschalten, ohne auf die Antwort zu warten
+  const st = pushStatus().st;
+  if (st === 'authorized' || st === 'provisional' || st === 'ephemeral'){ p[f] = 1; save(); render(); haptic('ok'); return; }
   const r = await nativeAsk(f);
   if (r && r.granted){
     p[f] = 1; save(); render(); haptic('ok');
-    toast(f === 'on' ? L('Mitteilungen sind an', 'Notifications are on') : L('Du wirst vor dem Ablauf erinnert', 'You will be reminded before it expires'));
+    toast(f === 'exp' ? L('Du wirst vor dem Ablauf erinnert', 'You will be reminded before it expires') : L('Mitteilungen sind an', 'Notifications are on'));
   } else {
     nativeSync(); render();
     toast(L('Mitteilungen sind nicht erlaubt. Erlaube sie in den iPhone-Einstellungen unter Mitteilungen.', 'Notifications are not allowed. Allow them in the iPhone Settings under Notifications.'));
@@ -185,7 +270,8 @@ A.pushToggle = async () => {
 };
 A.pushTest = async () => {
   if (NATIVE){
-    post('notifyTest', { title: APP, body: L('So sieht deine Erinnerung aus, wenn ein Blocker beginnt.', 'This is how your reminder looks when a block starts.') });
+    const p = D.set.push, snd = p.on ? p.snd : p.dl ? p.dls : p.td ? p.tds : p.day ? p.days : 'std';
+    post('notifyTest', { title: APP, body: L('So sieht deine Erinnerung aus.', 'This is how your reminder looks.'), snd });
     toast(L('Die Test-Mitteilung kommt in 5 Sekunden.', 'The test notification arrives in 5 seconds.'));
     return;
   }
@@ -208,7 +294,7 @@ function tutorial(){
   const P = [
     { art: `${deco('blue', 'orange', 'green', 'purple')}<div class="orb"><img src="apple-touch-icon.png" alt=""></div>`, h: L(`Willkommen bei ${APP}`, `Welcome to ${APP}`), p: L('Deine Woche in Blöcken: einmal planen, jeden Tag den Überblick haben. Alles bleibt auf deinem iPhone.', 'Your week in blocks: plan once, stay on top of every day. Everything stays on your iPhone.') },
     { art: `${deco('blue', 'teal', 'orange', 'pink')}<div class="orb ${cc('indigo')}">${I('calendar')}</div>`, h: L('Plane deine ideale Woche', 'Plan your ideal week'), p: L('In der Master-Woche legst du einmal fest, wann Arbeit, Sport oder Lernen dran sind. Sie wiederholt sich jede Woche von selbst.', 'In the master week you set once when work, sport or study happen. It repeats every week by itself.') },
-    { art: `${deco('green', 'yellow', 'indigo', 'red')}<div class="orb ${cc('blue')}">${I('tabToday')}</div>`, h: L('Heute auf einen Blick', 'Today at a glance'), p: L('Heute zeigt groß, was gerade läuft und wie lange noch. Deine To-Dos hakst du direkt dort ab. Doppelt tippen zeigt den ganzen Tag.', 'Today shows what is on now and how long it lasts. You check off your to-dos right there. Double-tap shows the whole day.') },
+    { art: `${deco('green', 'yellow', 'indigo', 'red')}<div class="orb ${cc('blue')}">${I('tabToday')}</div>`, h: L('Heute auf einen Blick', 'Today at a glance'), p: L('Heute zeigt groß, was gerade läuft und wie lange noch. Deine To-Dos hakst du direkt dort ab. „Ganzer Tag“ zeigt den Zeitstrahl.', 'Today shows what is on now and how long it lasts. You check off your to-dos right there. “Whole day” shows the timeline.') },
     { art: `${deco('purple', 'blue', 'mint', 'coral')}<div class="orb ${cc('orange')}">${I('move')}</div>`, h: L('Gedrückt halten zum Anpassen', 'Press and hold to adjust'), p: L('Halte in der Woche einen Blocker gedrückt. Dann verschiebst, verlängerst, teilst, duplizierst oder löschst du ihn, nur für diese Woche.', 'Press and hold a block in the week. Then move, extend, split, duplicate or delete it, just for this week.') },
     { art: `${deco('orange', 'green', 'blue', 'yellow')}<div class="orb ${cc('red')}">${I('bell')}</div>`, h: L('Pünktlich erinnert', 'Reminded on time'), p: L('Auf Wunsch meldet sich dein iPhone, wenn ein neuer Blocker beginnt. Das schaltest du unter Einstellungen → Mitteilungen ein.', 'If you like, your iPhone lets you know when a new block starts. Turn it on in Settings → Notifications.') }
   ];
@@ -306,6 +392,7 @@ document.addEventListener('keydown', e => {
     if (fn) safe('enter ' + e.target.dataset.enter, () => fn(e.target, e));
   } else if (e.key === 'Escape'){
     if (stack.length) stack[stack.length - 1].cancel();
+    else if (ED.on && ED.place) A.plDone();
     else if (ED.on) edExit();
   }
 });
@@ -390,18 +477,6 @@ scroller.addEventListener('touchend', e => {
 }, { passive: true });
 scroller.addEventListener('touchcancel', () => { const s = sw; sw = null; if (s && s.lock === 1){ if (s.raf) cancelAnimationFrame(s.raf); swBack(); } }, { passive: true });
 document.addEventListener('touchstart', () => {}, { passive: true });
-// Heute: doppelt tippen (irgendwo außer auf Knöpfe) zeigt den ganzen Tag
-let tap0 = null, tapLast = null;
-scroller.addEventListener('pointerdown', e => { tap0 = e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; }, { passive: true });
-scroller.addEventListener('pointerup', e => {
-  const a = tap0; tap0 = null;
-  if (!a || ui.tab !== 'day' || ui.dayAll || !$('.fcs', page) || stack.length) { tapLast = null; return; }
-  if (e.target.closest('button, input, textarea, a, [data-a]')){ tapLast = null; return; }
-  const now = Date.now();
-  if (now - a.t > 350 || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 12){ tapLast = null; return; }
-  if (tapLast && now - tapLast.t < 380 && Math.hypot(e.clientX - tapLast.x, e.clientY - tapLast.y) < 40){ tapLast = null; haptic('light'); safe('dbl', () => dayMode(true)); return; }
-  tapLast = { x: e.clientX, y: e.clientY, t: now };
-}, { passive: true });
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) window.scrollTo(0, 0); }, 60));
@@ -417,6 +492,11 @@ function tick(){
   const t = today();
   if (t !== ui.lastToday){ if (ui.week === wkStart(ui.lastToday)) ui.week = wkStart(t); ui.lastToday = t; OCC.clear(); if (purgeOld()) save(); refreshAll(); schedulePush(); return; }
   if (ui.tab === 'day' || ui.tab === 'week') safe('tick', softRender);
+  // Productivity: Restzeiten der Deadlines aktuell halten, aber nie beim Tippen eines neuen To-Dos
+  else if (ui.tab === 'prod' && !ui.nt.dl){
+    const a = document.activeElement, n = $('#newTodo');
+    if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !(n && n.value)) safe('tick', softRender);
+  }
 }
 setInterval(tick, 30000);
 // Zurück aus dem Hintergrund: erst warten, bis iOS die App wieder zeichnet, dann aufräumen und neu aufbauen
@@ -471,7 +551,7 @@ if (!NATIVE && 'serviceWorker' in navigator && location.protocol !== 'file:'){
   const hadSW = !!navigator.serviceWorker.controller; let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !reloaded && !stack.length && !ED.on && !$('.tut')){ reloaded = true; location.reload(); } });
 }
-setTimeout(() => { if (NATIVE){ nativeSync(); expHint(); } else if (D.set.push.on) pushSync().catch(() => {}); }, NATIVE ? 1500 : 3000);
+setTimeout(() => { if (NATIVE){ nativeSync(); expHint(); widgetSync(); } else if (D.set.push.on) pushSync().catch(() => {}); }, NATIVE ? 1500 : 3000);
 // iPhone-App: Die Ränder vom Start (--nst, --nsb) wieder abgeben, sobald WebKit sie selbst liefert.
 // Danach gilt wie im Browser nur noch env(), auch wenn die Tastatur den unteren Rand verdeckt.
 if (NATIVE && document.documentElement.style.getPropertyValue('--nst')){

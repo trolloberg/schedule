@@ -55,7 +55,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await p.evaluate(v => { localStorage.clear(); sessionStorage.setItem('off', String(window.__off)); localStorage.setItem('sp.data.v1', JSON.stringify(v)); }, v4);
   await p.reload(); await W(800);
   let d = await D();
-  ok(d.v === 5, 'Daten auf v5 gehoben', d.v);
+  ok(d.v === 6, 'Daten auf v6 gehoben', d.v);
   const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
   ok(canon(d.slots) === canon(v4.slots), 'Master-Woche bleibt inhaltlich gleich');
   ok(canon(d.ov) === canon(v4.ov), 'Tagesänderungen bleiben');
@@ -113,12 +113,15 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await p.screenshot({ path: SH + 'z2-off.png' });
   await setNow(2, 12, 0); await W(300);
 
-  /* ---------- 3: Doppelt tippen und angehefteter Blocker ---------- */
+  /* ---------- 3: Ganzer Tag nur über den Knopf (4.1: kein Doppeltippen mehr) und angehefteter Blocker ---------- */
   const kp = await p.evaluate(() => { const r = $('.fcs .fk').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   await tapAt(kp.x, kp.y); await W(500);
   ok(await p.evaluate(() => !ui.dayAll), 'einmal tippen ändert nichts');
   await tapAt(kp.x, kp.y); await W(80); await tapAt(kp.x, kp.y); await W(600);
-  ok(await p.evaluate(() => ui.dayAll), 'doppelt tippen zeigt den ganzen Tag');
+  ok(await p.evaluate(() => !ui.dayAll), '4.1: doppelt tippen wechselt nicht mehr');
+  ok(await p.locator('.fhint[data-a="dayAll"]').count() === 1 && /Ganzer Tag/.test(await txt('.fhint')), 'Knopf „Ganzer Tag“ im Vollbild');
+  await tap('.fhint[data-a="dayAll"]', 600);
+  ok(await p.evaluate(() => ui.dayAll), 'Knopf zeigt den ganzen Tag');
   ok(await p.evaluate(() => !appEl.classList.contains('focus')), 'Übersicht ohne Vollfarbe');
   ok(await p.locator('.tlr').count() >= 3 && await p.locator('.pin').count() === 1, 'Zeitstrahl und angehefteter Blocker');
   ok((await txt('.pin')).includes('Arbeit') && (await txt('.pin')).includes('noch'), 'angehefteter Blocker zeigt Restzeit');
@@ -131,7 +134,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await p.evaluate(() => dayMode(true)); await W(400);
   await tap('#tabs [data-t="day"]', 500);
   ok(await p.evaluate(() => !ui.dayAll), 'Heute-Reiter erneut antippen kehrt ins Vollbild zurück');
-  // Tippen auf einen Knopf zählt nicht als Doppeltipp
+  // Doppeltippen auf einen Knopf wechselt ebenfalls nicht
   const fh = await p.evaluate(() => { const r = $('.fadd').getBoundingClientRect(); return { x: r.left + 30, y: r.top + r.height / 2 }; });
   await tapAt(fh.x, fh.y); await W(80); await tapAt(fh.x, fh.y); await W(600);
   ok(await p.evaluate(() => !ui.dayAll), 'Doppeltipp auf Knöpfe wechselt nicht');
@@ -236,9 +239,10 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await tap('[data-a="opt"][data-o="dayE"]', 400); await tap('.layer.pl button:has-text("20:00")', 500);
   await tap('#tabs [data-t="week"]', 500);
   ok(await p.evaluate(() => WK.H0 === 8 && WK.H1 === 21), 'Blocker außerhalb bleiben sichtbar (8 bis 20:30)', await p.evaluate(() => WK.H0 + '-' + WK.H1));
-  // Grenze im Bearbeiten: Lernen (19–20:30) lässt sich nicht über 20:30 hinaus verlängern, wenn der Tag um 20 Uhr endet
-  const lim = await p.evaluate(([k]) => { const l = dayList(k), x = l.find(y => y.id === 'l1'); return { lim: dayLim(l), r: fitResize(l.filter(y => y.id !== 'l1'), x, x.s, x.e + 120, dayLim(l)) }; }, [wed]);
-  ok(lim.lim[0] === 8 * 60 && lim.lim[1] === 20 * 60 + 30 && lim.r[1] === 20 * 60 + 30, 'Bearbeiten bleibt im Tag', JSON.stringify(lim));
+  // Grenze im Bearbeiten (4.1): Schlafgrenze ist das Ende des letzten Master-Blockers dieses Wochentags.
+  // Lernen (19–20:30) ist am Mittwoch der letzte Blocker und lässt sich deshalb nicht über 20:30 hinaus verlängern.
+  const lim = await p.evaluate(([k]) => { const l = dayList(k), x = l.find(y => y.id === 'l1'), fr = dayFrame(k, l); return { lim: fr, r: fitResize(l.filter(y => y.id !== 'l1'), x, x.s, x.e + 120, fr) }; }, [wed]);
+  ok(lim.lim[0] === 8 * 60 && lim.lim[1] === 20 * 60 + 30 && lim.r[1] === 20 * 60 + 30, 'Bearbeiten bleibt zwischen Aufsteh- und Schlafgrenze', JSON.stringify(lim));
   await tap('#tabs [data-t="set"]', 400);
   await tap('[data-a="go"][data-p="master"]', 600);
   ok((await txt('.mweek .mf')).includes('08:00'), 'Master-Übersicht nutzt den Bereich', await txt('.mweek .mf'));

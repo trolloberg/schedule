@@ -1,6 +1,6 @@
 name: iOS-App bauen
 
-# Baut die iPhone-App und die fertige App-Datei (Schedule.ipa), prüft die App im Simulator und legt
+# Baut die iPhone-App und die fertigen App-Dateien (Schedule.ipa mit Widgets, Schedule-ohne-Widgets.ipa), prüft die App im Simulator und legt
 # App-Datei, Bildschirmfotos und Protokolle im Zweig "ios-build" ab.
 #
 # Der Simulator auf GitHub bleibt manchmal hängen. Deshalb wird dreimal abgelegt: gleich nach dem Bauen
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       BUNDLE: io.github.trolloberg.schedule
       DEVICE_NAME: iPhone 17 Pro
@@ -43,19 +43,32 @@ jobs:
       - name: App für den Simulator bauen
         run: |
           set -o pipefail
+          # Mit App-Gruppe (für die Widgets). Klappt das im Simulator nicht, ohne: Die Widgets zeigen dann keine Daten.
           xcodebuild build \
             -project Schedule.xcodeproj -scheme Schedule -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/sim \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             > out/log/build-sim.log 2>&1 || {
-              echo "::group::Fehler"; grep -n -E "error:|error :|BUILD FAILED|The following build commands failed" -A6 out/log/build-sim.log | head -200 || true; echo "::endgroup::"
-              tail -60 out/log/build-sim.log || true
-              exit 1
+              echo "::warning::Simulator-Bau mit App-Gruppe fehlgeschlagen, zweiter Versuch ohne"
+              grep -n -E "error:|error :" -A3 out/log/build-sim.log | head -40 || true
+              mv out/log/build-sim.log out/log/build-sim-mit-gruppe.log
+              xcodebuild build \
+                -project Schedule.xcodeproj -scheme Schedule -configuration Debug \
+                -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+                -derivedDataPath build/sim \
+                ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_ENTITLEMENTS="" \
+                > out/log/build-sim.log 2>&1 || {
+                  echo "::group::Fehler"; grep -n -E "error:|error :|BUILD FAILED|The following build commands failed" -A6 out/log/build-sim.log | head -200 || true; echo "::endgroup::"
+                  tail -60 out/log/build-sim.log || true
+                  exit 1
+                }
             }
           echo "---- Warnungen ----"
           grep -E "warning:" out/log/build-sim.log | sort -u | head -60 || true
           ls -la build/sim/Build/Products/Debug-iphonesimulator/Schedule.app
+          ls -la build/sim/Build/Products/Debug-iphonesimulator/Schedule.app/PlugIns || echo "::warning::Widget fehlt im Simulator-Bau"
+          codesign -d --entitlements - build/sim/Build/Products/Debug-iphonesimulator/Schedule.app 2>&1 | tee out/log/sim-entitlements.txt || true
 
       - name: App-Datei für das iPhone bauen (IPA)
         run: |
@@ -75,14 +88,31 @@ jobs:
           test -f "$APP/Info.plist"
           test -f "$APP/Assets.car"
           test -f "$APP/www/index.html"
+          test -f "$APP/www/sounds/glocke.wav"
+          WX="$APP/PlugIns/ScheduleWidget.appex"
+          test -f "$WX/ScheduleWidget"
+          test -f "$WX/Info.plist"
+          # 1) Schedule.ipa mit Widgets: ad hoc signiert, damit die gewünschte App-Gruppe in der Datei steht.
+          #    Beim Laden aufs iPhone signiert Sideloadly (oder AltStore) ohnehin neu.
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
+          P="build/ipa/Payload/Schedule.app"
+          codesign -f -s - --entitlements Schedule/AppGroup.entitlements "$P/PlugIns/ScheduleWidget.appex"
+          codesign -f -s - --entitlements Schedule/AppGroup.entitlements "$P"
           (cd build/ipa && zip -qry "$GITHUB_WORKSPACE/out/Schedule.ipa" Payload)
+          # 2) Schedule-ohne-Widgets.ipa: wie 4.0, ohne Erweiterung und unsigniert (falls das Laden mit Widgets scheitert)
+          rm -rf build/ipa2 && mkdir -p build/ipa2/Payload
+          cp -R "$APP" build/ipa2/Payload/
+          rm -rf build/ipa2/Payload/Schedule.app/PlugIns
+          (cd build/ipa2 && zip -qry "$GITHUB_WORKSPACE/out/Schedule-ohne-Widgets.ipa" Payload)
           {
-            echo "== Datei"; ls -l out/Schedule.ipa; shasum -a 256 out/Schedule.ipa
-            echo "== Architektur"; lipo -archs "$APP/Schedule"
+            echo "== Dateien"; ls -l out/*.ipa; shasum -a 256 out/*.ipa
+            echo "== Architektur"; lipo -archs "$APP/Schedule"; lipo -archs "$WX/ScheduleWidget"
             echo "== Info.plist"; plutil -p "$APP/Info.plist"
-            echo "== Signatur"; codesign -dv "$APP" 2>&1 || true
+            echo "== Info.plist Widget"; plutil -p "$WX/Info.plist"
+            echo "== Signatur App"; codesign -dv "$P" 2>&1 || true
+            echo "== Berechtigungen App"; codesign -d --entitlements - "$P" 2>&1 || true
+            echo "== Berechtigungen Widget"; codesign -d --entitlements - "$P/PlugIns/ScheduleWidget.appex" 2>&1 || true
             echo "== Symbole im Asset-Katalog"; xcrun assetutil --info "$APP/Assets.car" | grep -E '"(Name|RenditionName)"' | sort | uniq -c || true
             echo "== Inhalt"; (cd build/ipa && find Payload -type f -exec ls -l {} \;)
           } > out/log/ipa.txt 2>&1
@@ -110,8 +140,8 @@ jobs:
       - name: App im Simulator prüfen
         if: steps.sim.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 16
-        run: bash ci/wachhund.sh 780 app
+        timeout-minutes: 20
+        run: bash ci/wachhund.sh 1000 app
 
       - name: Ergebnisse der Prüfung ablegen
         if: always()

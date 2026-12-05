@@ -12,9 +12,21 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let window = UIWindow(windowScene: windowScene)
         window.backgroundColor = look.background
         window.overrideUserInterfaceStyle = look.style
-        window.rootViewController = WebViewController()
+        let controller = WebViewController()
+        window.rootViewController = controller
         self.window = window
         window.makeKeyAndVisible()
+        // Gestartet über ein Widget: gleich Heute zeigen
+        if connectionOptions.urlContexts.contains(where: { $0.url.scheme == "schedule" }) {
+            controller.openDay()
+        }
+    }
+
+    /// Ein Widget wurde angetippt, während die App im Hintergrund war
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        if URLContexts.contains(where: { $0.url.scheme == "schedule" }) {
+            controller?.openDay()
+        }
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {

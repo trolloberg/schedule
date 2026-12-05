@@ -1,0 +1,572 @@
+import SwiftUI
+import UIKit
+import WidgetKit
+
+// Gemeinsamer Teil von App und Widgets: Datenmodell, Ablage in der App-Gruppe und die Ansichten.
+// Die App schreibt den Plan der nächsten Tage, die Widgets lesen ihn. Beide Ziele kompilieren diese Datei.
+
+// MARK: - Datenmodell (so schreibt es die Oberfläche, siehe widgetData() in web-src/p7_app.js)
+
+struct WSnap: Codable {
+    var v: Int
+    var gen: Double          // erzeugt um (ms)
+    var lang: String         // "de" oder "en"
+    var h12: Bool            // 12-Stunden-Uhr
+    var days: [WDay]
+}
+
+struct WDay: Codable {
+    var k: String            // Datum "2026-12-05"
+    var b: [WBlock]          // Blocker des Tages (ohne ausgefallene), nach Beginn sortiert
+    var td: [WTodo]          // offene To-Dos in den Blockern des Tages
+    var dl: [WDeadline]      // Deadlines an diesem Tag
+}
+
+struct WBlock: Codable, Hashable {
+    var s: Double            // Beginn (ms)
+    var e: Double            // Ende (ms)
+    var t: String            // Titel
+    var c: String            // Farbe hell "#rrggbb"
+    var cd: String           // Farbe dunkel
+    var i: String            // Symbol (Ionicons-Name)
+    var n: Int               // offene To-Dos
+    var dl: Int              // 1 = im Blocker liegt eine Deadline
+}
+
+struct WTodo: Codable, Hashable {
+    var t: String
+    var p: Int               // Priorität 0 bis 3
+    var f: Int               // markiert
+    var b: String            // Titel des Blockers
+    var s: Double            // Beginn des Blockers (ms)
+    var c: String            // Farbe des Blockers
+}
+
+struct WDeadline: Codable, Hashable {
+    var t: String
+    var at: Double           // fällig um (ms)
+    var p: Int
+    var f: Int
+    var tm: Int              // 1 = mit Uhrzeit, 0 = bis Tagesende
+}
+
+// MARK: - Ablage in der App-Gruppe
+
+enum WStore {
+    static let defaultGroup = "group.io.github.trolloberg.schedule"
+    static let fileName = "schedule-widget.json"
+
+    /// Mögliche App-Gruppen. Beim Signieren auf dem Computer kann die Gruppe umbenannt werden
+    /// (AltStore hängt zum Beispiel die Team-ID an), deshalb wird zuerst nachgesehen, was wirklich vergeben wurde.
+    static func groupCandidates() -> [String] {
+        var list: [String] = []
+        if let alt = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] { list += alt }
+        list += profileGroups()
+        list.append(defaultGroup)
+        var seen = Set<String>()
+        let unique = list.filter { !$0.isEmpty && !$0.contains("*") && seen.insert($0).inserted }
+        let ours = unique.filter { $0.contains("trolloberg.schedule") }
+        return ours + unique.filter { !$0.contains("trolloberg.schedule") }
+    }
+
+    /// App-Gruppen aus dem Bereitstellungsprofil, mit dem die App auf das iPhone geladen wurde
+    static func profileGroups() -> [String] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), options: [], in: start.lowerBound..<data.endIndex)
+        else { return [] }
+        let xml = data.subdata(in: start.lowerBound..<end.upperBound)
+        guard let plist = try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil),
+              let dict = plist as? [String: Any],
+              let ent = dict["Entitlements"] as? [String: Any]
+        else { return [] }
+        return ent["com.apple.security.application-groups"] as? [String] ?? []
+    }
+
+    /// Gemeinsamer Ordner, falls diese App (oder dieses Widget) für eine der Gruppen freigegeben ist
+    static func container() -> (url: URL, group: String)? {
+        for group in groupCandidates() {
+            if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
+                return (url, group)
+            }
+        }
+        return nil
+    }
+
+    static func decode(_ data: Data) -> WSnap? {
+        try? JSONDecoder().decode(WSnap.self, from: data)
+    }
+
+    static func read() -> WSnap? {
+        guard let box = container(),
+              let data = try? Data(contentsOf: box.url.appendingPathComponent(fileName))
+        else { return nil }
+        return decode(data)
+    }
+}
+
+// MARK: - Was gerade dran ist
+
+struct WEntry: TimelineEntry {
+    let date: Date
+    let snap: WSnap?
+}
+
+/// Der Stand zu einem Zeitpunkt: laufender Blocker, nächster Blocker, Blocker und Aufgaben des Tages
+struct WState {
+    let date: Date
+    let snap: WSnap?
+    let day: WDay?
+    let current: WBlock?
+    let next: WBlock?
+
+    init(_ entry: WEntry) {
+        date = entry.date
+        snap = entry.snap
+        let ms = entry.date.timeIntervalSince1970 * 1000
+        let key = WFormat.key(entry.date)
+        let today = entry.snap?.days.first { $0.k == key }
+        day = today
+        // Bei Überschneidungen zählt der zuletzt begonnene Blocker, wie in der App
+        current = today?.b.filter { $0.s <= ms && ms < $0.e }.max { $0.s < $1.s }
+        let later = (entry.snap?.days ?? []).flatMap { $0.b }.filter { $0.s > ms }.sorted { $0.s < $1.s }
+        next = later.first
+    }
+
+    var lang: String { snap?.lang ?? (Locale.preferredLanguages.first?.hasPrefix("de") == false ? "en" : "de") }
+    func tr(_ de: String, _ en: String) -> String { lang == "en" ? en : de }
+    var ms: Double { date.timeIntervalSince1970 * 1000 }
+    var known: Bool { day != nil }
+    func time(_ ms: Double) -> String { WFormat.time(ms, h12: snap?.h12 ?? false) }
+    func range(_ b: WBlock) -> String { "\(time(b.s)) – \(time(b.e))" }
+    func when(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
+    /// Zeitraum für den Countdown bis zum Ende eines Blockers (nie verkehrt herum)
+    func left(_ b: WBlock) -> ClosedRange<Date> {
+        let end = when(b.e)
+        let from = min(max(date, when(b.s)), end)
+        return from...end
+    }
+    /// Der nächste Blocker beginnt noch heute
+    var nextToday: Bool {
+        guard let n = next else { return false }
+        return WFormat.key(when(n.s)) == WFormat.key(date)
+    }
+
+    /// Nächster Blocker, beschrieben mit Tag, wenn er nicht heute ist
+    func nextText(_ b: WBlock) -> String {
+        let k = WFormat.key(Date(timeIntervalSince1970: b.s / 1000))
+        let today = WFormat.key(date)
+        let tomorrow = WFormat.key(Calendar.current.date(byAdding: .day, value: 1, to: date) ?? date)
+        let when = k == today ? "" : k == tomorrow ? tr("Morgen ", "Tomorrow ") : WFormat.weekday(b.s, lang: lang) + " "
+        return "\(when)\(time(b.s)) · \(b.t)"
+    }
+
+    /// Aufgaben für heute: zuerst Deadlines (nach Uhrzeit), dann offene To-Dos der Blocker ab jetzt
+    var tasks: [WTask] {
+        guard let d = day else { return [] }
+        var out = d.dl.sorted { $0.at < $1.at }.map { WTask(title: $0.t, prio: $0.p, flag: $0.f == 1, deadline: $0.tm == 1 ? $0.at : -1, late: $0.at < ms, color: nil, block: "") }
+        let current = self.current
+        let todos = d.td.filter { t in
+            // Nur To-Dos aus Blockern, die noch laufen oder kommen
+            if let c = current, t.s == c.s { return true }
+            return d.b.contains { $0.s == t.s && $0.e > ms }
+        }
+        .sorted { ($0.p + $0.f * 2, -$0.s) > ($1.p + $1.f * 2, -$1.s) }
+        out += todos.map { WTask(title: $0.t, prio: $0.p, flag: $0.f == 1, deadline: 0, late: false, color: $0.c, block: $0.b) }
+        return out
+    }
+}
+
+struct WTask: Hashable {
+    let title: String
+    let prio: Int
+    let flag: Bool
+    let deadline: Double     // 0 = keine, -1 = bis Tagesende
+    let late: Bool
+    let color: String?
+    let block: String
+}
+
+enum WFormat {
+    static func key(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    static func time(_ ms: Double, h12: Bool) -> String {
+        let d = Date(timeIntervalSince1970: ms / 1000)
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        let h = c.hour ?? 0, m = c.minute ?? 0
+        if !h12 { return String(format: "%02d:%02d", h, m) }
+        return String(format: "%d:%02d %@", h % 12 == 0 ? 12 : h % 12, m, h < 12 ? "AM" : "PM")
+    }
+
+    static func weekday(_ ms: Double, lang: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: lang == "en" ? "en_US" : "de_DE")
+        f.dateFormat = "EEE"
+        return f.string(from: Date(timeIntervalSince1970: ms / 1000))
+    }
+
+    static func dayTitle(_ d: Date, lang: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: lang == "en" ? "en_US" : "de_DE")
+        f.dateFormat = lang == "en" ? "EEEE, MMM d" : "EEEE, d. MMMM"
+        return f.string(from: d)
+    }
+}
+
+// MARK: - Farben und Symbole
+
+enum WLook {
+    static func rgb(_ hex: String) -> (Double, Double, Double)? {
+        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
+        return (Double((v >> 16) & 0xff) / 255, Double((v >> 8) & 0xff) / 255, Double(v & 0xff) / 255)
+    }
+
+    static func color(_ hex: String) -> Color {
+        guard let v = rgb(hex) else { return .blue }
+        return Color(red: v.0, green: v.1, blue: v.2)
+    }
+
+    /// Farbe eines Blockers passend zu Hell oder Dunkel
+    static func block(_ b: WBlock, _ scheme: ColorScheme) -> Color { color(scheme == .dark ? b.cd : b.c) }
+
+    /// Schrift auf der Farbe: dunkel auf hellen Farben (wie in der App), sonst weiß
+    static func onColor(_ hex: String) -> Color {
+        guard let v = rgb(hex) else { return .white }
+        func lin(_ c: Double) -> Double { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        let lum = 0.2126 * lin(v.0) + 0.7152 * lin(v.1) + 0.0722 * lin(v.2)
+        return lum > 0.45 ? Color.black.opacity(0.72) : .white
+    }
+
+    static let symbols: [String: String] = [
+        "briefcase": "briefcase.fill", "business": "building.2.fill", "laptop": "laptopcomputer", "desktop": "desktopcomputer",
+        "school": "graduationcap.fill", "book": "book.fill", "library": "books.vertical.fill", "create": "square.and.pencil",
+        "document-text": "doc.text.fill", "calendar": "calendar", "bulb": "lightbulb.fill", "code-slash": "chevron.left.forwardslash.chevron.right",
+        "call": "phone.fill", "mail": "envelope.fill", "chatbubbles": "bubble.left.and.bubble.right.fill", "bar-chart": "chart.bar.fill",
+        "easel": "rectangle.and.pencil.and.ellipsis", "language": "character.bubble.fill", "calculator": "plus.forwardslash.minus", "newspaper": "newspaper.fill",
+        "football": "soccerball", "basketball": "basketball.fill", "tennisball": "tennisball.fill", "american-football": "football.fill",
+        "bicycle": "bicycle", "walk": "figure.walk", "barbell": "dumbbell.fill", "fitness": "bolt.heart.fill", "body": "figure.stand",
+        "boat": "sailboat.fill", "golf": "figure.golf", "trophy": "trophy.fill", "stopwatch": "stopwatch.fill", "medal": "medal.fill",
+        "medkit": "cross.case.fill", "medical": "cross.fill", "heart": "heart.fill", "nutrition": "carrot.fill", "water": "drop.fill",
+        "bed": "bed.double.fill", "sunny": "sun.max.fill", "partly-sunny": "cloud.sun.fill", "moon": "moon.fill", "restaurant": "fork.knife",
+        "fast-food": "takeoutbag.and.cup.and.straw.fill", "pizza": "takeoutbag.and.cup.and.straw.fill", "cafe": "cup.and.saucer.fill",
+        "cart": "cart.fill", "bag-handle": "bag.fill", "home": "house.fill", "shirt": "tshirt.fill", "cut": "scissors", "paw": "pawprint.fill",
+        "cash": "banknote.fill", "card": "creditcard.fill", "sparkles": "sparkles", "construct": "wrench.and.screwdriver.fill",
+        "hammer": "hammer.fill", "key": "key.fill", "umbrella": "umbrella.fill", "car": "car.fill", "bus": "bus.fill", "train": "tram.fill",
+        "airplane": "airplane", "musical-notes": "music.note", "game-controller": "gamecontroller.fill", "film": "film.fill", "tv": "tv.fill",
+        "videocam": "video.fill", "camera": "camera.fill", "brush": "paintbrush.fill", "color-palette": "paintpalette.fill",
+        "people": "person.2.fill", "person": "person.fill", "happy": "face.smiling.fill", "beer": "mug.fill", "wine": "wineglass.fill",
+        "gift": "gift.fill", "leaf": "leaf.fill", "flower": "camera.macro", "map": "map.fill", "headset": "headphones", "mic": "mic.fill",
+        "star": "star.fill", "dice": "dice.fill", "extension-puzzle": "puzzlepiece.extension.fill", "rocket": "paperplane.fill",
+        "flag": "flag.fill", "balloon": "balloon.fill", "time": "clock.fill", "alarm": "alarm.fill", "hourglass": "hourglass",
+        "notifications": "bell.fill", "flash": "bolt.fill", "flame": "flame.fill", "diamond": "diamond.fill"
+    ]
+
+    static func symbol(_ ionicon: String) -> String { symbols[ionicon] ?? "circle.fill" }
+}
+
+// MARK: - Ansichten
+
+/// Hintergrund: im Widget über containerBackground, beim Vorschaubild für die Prüfung selbst gezeichnet
+extension View {
+    @ViewBuilder
+    func wBackground<B: View>(_ framed: Bool, @ViewBuilder _ bg: () -> B) -> some View {
+        if framed {
+            self.padding(16).background(bg()).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        } else {
+            self.containerBackground(for: .widget) { bg() }
+        }
+    }
+}
+
+private func prioMarks(_ p: Int) -> String { p > 0 ? String(repeating: "!", count: min(p, 3)) : "" }
+
+/// Mittleres Widget (4x2): der Blocker, in dem du gerade bist, mit Restzeit und dem nächsten Blocker
+struct NowWidgetView: View {
+    let entry: WEntry
+    var framed = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let st = WState(entry)
+        Group {
+            if let b = st.current {
+                running(st, b)
+            } else {
+                free(st)
+            }
+        }
+        .widgetURL(URL(string: "schedule://today"))
+    }
+
+    private func running(_ st: WState, _ b: WBlock) -> some View {
+        let hex = scheme == .dark ? b.cd : b.c
+        let fg = WLook.onColor(hex)
+        let start = st.when(b.s), end = max(st.when(b.e), start)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: WLook.symbol(b.i))
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 30, height: 30)
+                    .background(fg.opacity(0.18), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Text(st.tr("JETZT", "NOW"))
+                    .font(.system(size: 12, weight: .bold))
+                    .opacity(0.8)
+                Spacer(minLength: 4)
+                Text(st.range(b))
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .opacity(0.85)
+            }
+            Spacer(minLength: 4)
+            Text(b.t)
+                .font(.system(size: 24, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(st.tr("noch", "left"))
+                    .font(.system(size: 15, weight: .medium))
+                    .opacity(0.8)
+                Text(timerInterval: st.left(b), countsDown: true)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+            }
+            ProgressView(timerInterval: start...end, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                .progressViewStyle(.linear)
+                .tint(fg)
+                .padding(.top, 6)
+            Spacer(minLength: 4)
+            HStack(spacing: 6) {
+                if let n = st.next {
+                    Image(systemName: "arrow.forward.circle.fill")
+                    Text("\(st.tr("Danach", "Next")) \(st.nextText(n))").lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if b.dl == 1 { Image(systemName: "flag.fill") }
+                if b.n > 0 {
+                    Image(systemName: "checklist")
+                    Text("\(b.n)").monospacedDigit()
+                }
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .opacity(0.85)
+        }
+        .foregroundStyle(fg)
+        .wBackground(framed) {
+            LinearGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0)], startPoint: .top, endPoint: .center)
+                .background(WLook.color(hex))
+        }
+    }
+
+    private func free(_ st: WState) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: !st.known ? "calendar" : st.nextToday ? "cup.and.saucer.fill" : "moon.stars.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 30, height: 30)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Text("SCHEDULE").font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
+                Spacer()
+            }
+            Spacer(minLength: 4)
+            if !st.known {
+                Text(st.tr("Öffne Schedule", "Open Schedule")).font(.system(size: 22, weight: .bold))
+                Text(st.tr("Dann kennt das Widget deinen Plan.", "Then the widget knows your plan."))
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
+            } else if st.nextToday, let n = st.next {
+                Text(st.tr("Frei", "Free")).font(.system(size: 24, weight: .bold))
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(st.tr("bis", "until")).font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+                    Text(st.time(n.s)).font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit()
+                    Text("·").foregroundStyle(.secondary)
+                    Text(timerInterval: st.date...max(st.date, st.when(n.s)), countsDown: true)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(.secondary)
+                }
+            } else {
+                Text(st.tr("Feierabend", "Done for today")).font(.system(size: 24, weight: .bold))
+                Text(st.tr("Heute steht nichts mehr an.", "Nothing else today."))
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            if let n = st.next {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 2).fill(WLook.block(n, scheme)).frame(width: 4, height: 16)
+                    Image(systemName: WLook.symbol(n.i)).foregroundStyle(WLook.block(n, scheme))
+                    Text(st.nextText(n)).lineLimit(1)
+                }
+                .font(.system(size: 13, weight: .semibold))
+            }
+        }
+        .foregroundStyle(.primary)
+        .wBackground(framed) {
+            ZStack {
+                Color(uiColor: .systemBackground)
+                if let n = st.next { WLook.block(n, scheme).opacity(scheme == .dark ? 0.22 : 0.14) }
+            }
+        }
+    }
+}
+
+/// Großes Widget (4x4): Zeitstrahl und Aufgaben des Tages
+struct DayWidgetView: View {
+    let entry: WEntry
+    var framed = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let st = WState(entry)
+        let tasks = st.tasks
+        let blocks = rows(st, max: tasks.isEmpty ? 8 : 5)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(WFormat.dayTitle(st.date, lang: st.lang))
+                    .font(.system(size: 15, weight: .bold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if let b = st.current {
+                    Text(timerInterval: st.left(b), countsDown: true)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(WLook.block(b, scheme))
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 70, alignment: .trailing)
+                }
+            }
+            if !st.known {
+                Spacer()
+                Text(st.tr("Öffne Schedule, dann kennt das Widget deinen Plan.", "Open Schedule so the widget knows your plan."))
+                    .font(.system(size: 15)).foregroundStyle(.secondary)
+                Spacer()
+            } else if blocks.isEmpty {
+                Text(st.tr("Heute ist nichts geplant.", "Nothing planned today."))
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { item in row(st, item.element) }
+                }
+            }
+            if st.known {
+                Divider().padding(.vertical, 1)
+                HStack {
+                    Text(st.tr("Aufgaben", "Tasks")).font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
+                    Spacer()
+                    if !tasks.isEmpty { Text("\(tasks.count)").font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary).monospacedDigit() }
+                }
+                if tasks.isEmpty {
+                    Text(st.tr("Alles erledigt für heute.", "All done for today."))
+                        .font(.system(size: 13)).foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(tasks.prefix(4).enumerated()), id: \.offset) { item in task(st, item.element) }
+                    }
+                    if tasks.count > 4 {
+                        Text(st.tr("und \(tasks.count - 4) mehr", "and \(tasks.count - 4) more"))
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.primary)
+        .widgetURL(URL(string: "schedule://today"))
+        .wBackground(framed) { Color(uiColor: .systemBackground) }
+    }
+
+    /// Blocker ab dem laufenden (davor höchstens einer, der schon vorbei ist)
+    private func rows(_ st: WState, max: Int) -> [WBlock] {
+        guard let d = st.day else { return [] }
+        let list = d.b
+        guard !list.isEmpty else { return [] }
+        let firstOpen = list.firstIndex { $0.e > st.ms } ?? list.count
+        let from = Swift.max(0, Swift.min(firstOpen - 1, list.count - max))
+        return Array(list[from..<Swift.min(list.count, from + max)])
+    }
+
+    private func row(_ st: WState, _ b: WBlock) -> some View {
+        let now = st.current.map { $0 == b } ?? false
+        let past = b.e <= st.ms
+        let c = WLook.block(b, scheme)
+        return HStack(spacing: 8) {
+            Text(st.time(b.s))
+                .font(.system(size: 12, weight: now ? .bold : .medium))
+                .monospacedDigit()
+                .foregroundStyle(now ? c : Color.secondary)
+                .frame(width: st.snap?.h12 == true ? 58 : 40, alignment: .trailing)
+            RoundedRectangle(cornerRadius: 2.5).fill(c).frame(width: 5, height: 20)
+            Image(systemName: WLook.symbol(b.i))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(c)
+                .frame(width: 16)
+            Text(b.t)
+                .font(.system(size: 14, weight: now ? .bold : .regular))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if b.dl == 1 { Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(.red) }
+            if b.n > 0 {
+                Text("\(b.n)")
+                    .font(.system(size: 11, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Color.secondary.opacity(0.15), in: Capsule())
+            }
+        }
+        .padding(.vertical, 1)
+        .padding(.horizontal, 4)
+        .background(now ? c.opacity(scheme == .dark ? 0.28 : 0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .opacity(past ? 0.45 : 1)
+    }
+
+    private func task(_ st: WState, _ t: WTask) -> some View {
+        HStack(spacing: 7) {
+            if t.deadline != 0 {
+                Image(systemName: "flag.fill").font(.system(size: 11)).foregroundStyle(t.late ? Color.red : Color.orange).frame(width: 16)
+            } else {
+                Circle().strokeBorder(t.color.map { WLook.color($0) } ?? Color.secondary, lineWidth: 1.6).frame(width: 14, height: 14).frame(width: 16)
+            }
+            if t.flag && t.deadline == 0 { Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(.orange) }
+            if t.prio > 0 {
+                Text(prioMarks(t.prio)).font(.system(size: 13, weight: .heavy)).foregroundStyle(t.prio >= 3 ? Color.red : t.prio == 2 ? Color.orange : Color.secondary)
+            }
+            Text(t.title).font(.system(size: 13)).lineLimit(1)
+            Spacer(minLength: 4)
+            if t.deadline > 0 {
+                Text(st.time(t.deadline)).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(t.late ? Color.red : Color.secondary)
+            } else if t.deadline < 0 {
+                Text(st.tr("heute", "today")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            } else if !t.block.isEmpty {
+                Text(t.block).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 90, alignment: .trailing)
+            }
+        }
+    }
+}
+
+// MARK: - Beispiel (Vorschau in der Widget-Galerie)
+
+enum WSample {
+    static func snap(_ now: Date = Date()) -> WSnap {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: now)
+        func at(_ h: Int, _ m: Int) -> Double { (day.addingTimeInterval(Double(h * 3600 + m * 60))).timeIntervalSince1970 * 1000 }
+        let h = cal.component(.hour, from: now)
+        let s = max(7, min(h, 20))
+        let blocks = [
+            WBlock(s: at(s - 1, 0), e: at(s, 0), t: "Lernen", c: "#5856d6", cd: "#5e5ce6", i: "book", n: 0, dl: 0),
+            WBlock(s: at(s, 0), e: at(s + 1, 30), t: "Arbeit", c: "#007aff", cd: "#0a84ff", i: "briefcase", n: 2, dl: 1),
+            WBlock(s: at(s + 1, 30), e: at(s + 2, 0), t: "Sport", c: "#34c759", cd: "#30d158", i: "barbell", n: 0, dl: 0),
+            WBlock(s: at(s + 2, 15), e: at(s + 3, 0), t: "Abendessen", c: "#ffcc00", cd: "#ffd60a", i: "restaurant", n: 1, dl: 0)
+        ]
+        let todos = [
+            WTodo(t: "Präsentation fertig machen", p: 2, f: 1, b: "Arbeit", s: at(s, 0), c: "#007aff"),
+            WTodo(t: "Mails beantworten", p: 0, f: 0, b: "Arbeit", s: at(s, 0), c: "#007aff")
+        ]
+        let deadlines = [WDeadline(t: "Bewerbung abschicken", at: at(s + 1, 0), p: 3, f: 0, tm: 1)]
+        return WSnap(v: 1, gen: now.timeIntervalSince1970 * 1000, lang: Locale.preferredLanguages.first?.hasPrefix("de") == false ? "en" : "de",
+                     h12: false, days: [WDay(k: WFormat.key(now), b: blocks, td: todos, dl: deadlines)])
+    }
+}

@@ -47,6 +47,8 @@ keep() {
   cp "$DATA/Library/Caches/test-log.txt" "$OUT/log/test-log.txt" 2>/dev/null || true
   (cd "$DATA" && find Documents "Library/Application Support" -type f -exec ls -la {} \;) > "$OUT/log/dateien.txt" 2>&1 || true
   cp "$DATA/Library/Application Support/Schedule/daten.json" "$OUT/log/daten.json" 2>/dev/null || true
+  # 4.1: Bilder der Widgets, die die App im Debug-Build zeichnet
+  cp "$DATA"/Library/Caches/widget-*.png "$OUT/bilder/" 2>/dev/null || true
 }
 
 say() { echo "[$((SECONDS - T0)) s] $*"; }
@@ -105,6 +107,11 @@ if [ "$PART" = app ]; then
   run 04-einstellungen 13 ci/t4.js
   export SIMCTL_CHILD_SCHEDULE_TEST_PROVISIONAL=1
   run 05-mitteilungen 12 ci/t5.js
+  # 4.1: Aufgaben mit Deadline und Widgets, Einsetzen in der Woche, alle Optionen der Mitteilungen
+  run 05b-produktivitaet 10 ci/t13.js
+  run 05c-einsetzen 9 ci/t14.js
+  export SIMCTL_CHILD_SCHEDULE_TEST_PROVISIONAL=1
+  run 05d-mitteilungen-optionen 9 ci/t15.js
   unset SIMCTL_CHILD_SCHEDULE_TEST_PROVISIONAL
   [ "$STOPPED" = 1 ] || limit 20 xcrun simctl ui "$U" appearance dark || say "Umschalten auf Dunkel fehlgeschlagen"
   run 06-dunkel 10 ci/t7.js

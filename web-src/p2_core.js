@@ -1,5 +1,5 @@
-const APP = 'Schedule', APP_VERSION = '4.0.0';
-const KEY = 'sp.data.v1', DATA_V = 5;   // Speicher-Schlüssel bleibt, damit alte Daten gefunden werden
+const APP = 'Schedule', APP_VERSION = '4.1.0';
+const KEY = 'sp.data.v1', DATA_V = 6;   // Speicher-Schlüssel bleibt, damit alte Daten gefunden werden
 /*@@ICONS@@*/
 IC.redo = `<g transform="matrix(-1 0 0 1 512 0)">${IC.undo}</g>`;   // Wiederholen = gespiegeltes Rückgängig
 IC.expand = '<path d="M432 320v112H320M421.8 421.8L304 304M80 192V80h112M90.2 90.2L208 208M320 80h112v112M421.8 90.2L304 208M192 432H80V320M90.2 421.8L208 304" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/>';
@@ -174,13 +174,20 @@ function daysLabel(days){
 // chk[Datum][Termin-Id][To-Do-Id] = 1 (abgehakte wiederkehrende To-Dos)
 // rto[Datum][Termin-Id][To-Do-Id] = { t: anderer Text, x: 1 = an diesem Tag entfernt } (wiederkehrende To-Dos nur für einen Tag ändern)
 // rev[Montag] = Wochenbewertung aus 3.2 (wird nur aufbewahrt, nicht mehr angezeigt)
-// todos[].prio = 0 keine, 1 niedrig, 2 mittel, 3 hoch. Erledigte To-Dos werden gelöscht und nur gezählt:
-// stat = { n: insgesamt erledigt, d: { Datum: erledigt an diesem Tag } }
+// todos[].prio = 0 keine, 1 niedrig, 2 mittel, 3 hoch, flag = 1 markiert, due = Datum der Deadline, dueT = Uhrzeit (sonst Tagesende).
+// Erledigte To-Dos werden gelöscht und nur gezählt: stat = { n: insgesamt erledigt, d: { Datum: erledigt an diesem Tag } }
+// tpl = eigene Blocker zum schnellen Einsetzen in der Woche (nicht in der Master-Woche): { id, title, desc, color, icon, dur, at }
 const FIELDS = ['title','desc','start','end','color','icon'];
 const LEADS = [0, 5, 10, 15, 30], SNAPS = [5, 10, 15, 30], DURS = [15, 30, 45, 60, 90, 120];
+// Mitteilungen: Töne (Dateien in www/sounds) und Vorlauf vor einer Deadline in Minuten
+const TONES = ['std', 'glocke', 'kristall', 'aufwaerts', 'sanft', 'puls', 'tropfen', 'fanfare', 'none'];
+const DL_LEADS = [1440, 180, 60, 0];
 const DAY_S = [0, 4, 5, 6, 7, 8, 9, 10], DAY_E = [18, 19, 20, 21, 22, 23, 24];
-const defSet = () => ({ theme: 'auto', lang: 'auto', clock: 'auto', ws: 1, snap: 15, dur: 60, dayS: 7, dayE: 23, push: { on: 0, url: '', lead: 0, exp: 0 }, tut: 0 });
-const blank = () => ({ v: DATA_V, slots: [], ov: {}, chk: {}, todos: [], rto: {}, rev: {}, stat: { n: 0, d: {} }, set: defSet() });
+// push: on = Blocker-Beginn, snd = Ton, off = Master-Blocker ohne Mitteilung, x = einmalige Blocker auch, td = offene To-Dos zum Beginn,
+// dl = Deadlines (dlL = wie lange vorher, dlP = nur wichtige), day = Tagesüberblick um dayT, exp = vor dem Ablauf der App
+const defPush = () => ({ on: 0, url: '', lead: 0, exp: 0, snd: 'std', off: [], x: 1, td: 0, tds: 'std', dl: 0, dlL: [60, 0], dlP: 0, dls: 'kristall', day: 0, dayT: '07:30', days: 'sanft' });
+const defSet = () => ({ theme: 'auto', lang: 'auto', clock: 'auto', ws: 1, snap: 15, dur: 60, dayS: 7, dayE: 23, push: defPush(), tut: 0 });
+const blank = () => ({ v: DATA_V, slots: [], ov: {}, chk: {}, todos: [], rto: {}, rev: {}, stat: { n: 0, d: {} }, tpl: [], set: defSet() });
 function fixTimes(o){
   if (tmin(o.end) <= tmin(o.start)){ o.end = fmtT(Math.min(tmin(o.start) + 60, DAY_END)); if (tmin(o.end) <= tmin(o.start)) o.start = fmtT(tmin(o.end) - 1); }
 }
@@ -223,6 +230,13 @@ function normSet(s){
     if (typeof s.push.url === 'string' && /^https:\/\/[^\s]+$/.test(s.push.url.trim())) d.push.url = s.push.url.trim().replace(/\/+$/, '');
     if (LEADS.includes(s.push.lead)) d.push.lead = s.push.lead;
     d.push.exp = s.push.exp ? 1 : 0;
+    const p = s.push, tone = (v, f) => TONES.includes(v) ? v : f;
+    d.push.snd = tone(p.snd, d.push.snd); d.push.tds = tone(p.tds, d.push.tds); d.push.dls = tone(p.dls, d.push.dls); d.push.days = tone(p.days, d.push.days);
+    if (Array.isArray(p.off)) d.push.off = [...new Set(p.off.map(String))].slice(0, 500);
+    if (p.x === 0) d.push.x = 0;
+    for (const f of ['td', 'dl', 'dlP', 'day']) d.push[f] = p[f] ? 1 : 0;
+    if (Array.isArray(p.dlL)) d.push.dlL = DL_LEADS.filter(m => p.dlL.includes(m));
+    if (isTime(p.dayT)) d.push.dayT = p.dayT;
   }
   if (+s.tut > 0) d.tut = +s.tut;
   return d;
@@ -266,8 +280,9 @@ function migrate(d){
   }
   out.todos = tds.filter(t => !t.done).map(t => ({
     id: String(t.id || uid()), title: t.title.slice(0, 200), note: typeof t.note === 'string' ? t.note : '', done: false, doneAt: null,
-    due: isKey(t.due) ? t.due : null, at: t.at && isKey(t.at.date) && t.at.slot ? { date: t.at.date, slot: String(t.at.slot) } : null, created: +t.created || Date.now(),
-    prio: [1, 2, 3].includes(+t.prio) ? +t.prio : 0 }));
+    due: isKey(t.due) ? t.due : null, dueT: isKey(t.due) && isTime(t.dueT) ? t.dueT : null,
+    at: t.at && isKey(t.at.date) && t.at.slot ? { date: t.at.date, slot: String(t.at.slot) } : null, created: +t.created || Date.now(),
+    prio: [1, 2, 3].includes(+t.prio) ? +t.prio : 0, flag: t.flag ? 1 : 0 }));
   if (d.rto && typeof d.rto === 'object') for (const [k, day] of Object.entries(d.rto)){
     if (!isKey(k) || !day || typeof day !== 'object') continue;
     const n = {};
@@ -285,7 +300,31 @@ function migrate(d){
     out.rev[k] = { m, n: typeof v.n === 'string' ? v.n.slice(0, 1000) : '', l: typeof v.l === 'string' ? v.l.slice(0, 300) : '', at: +v.at || Date.now() };
   }
   out.set = normSet(d.set);
+  // Eigene Blocker zum Einsetzen. Beim Umstieg auf v6 kommen die bisherigen Einzeltermine (ohne Master-Blocker) hinein.
+  if (Array.isArray(d.tpl)) out.tpl = d.tpl.filter(x => x && typeof x === 'object' && str(x.title)).map(normTpl);
+  else if (!(d.v >= 6)){
+    const xs = [];
+    for (const [k, o] of Object.entries(out.ov)) for (const x of o.x) if (!x.src) xs.push({ ...x, at: +pd(k) });
+    xs.sort((a, b) => a.at - b.at);   // älteste zuerst, damit die Länge des neuesten gilt
+    for (const x of xs) tplAdd(out.tpl, { ...x, dur: tmin(x.end) - tmin(x.start) }, x.at);
+  }
+  out.tpl = out.tpl.slice(0, TPL_MAX);
   return out;
+}
+// Eigene Blocker (Vorlagen): gleicher Name, gleiche Farbe und gleiches Symbol zählen als derselbe
+const TPL_MAX = 40;
+function normTpl(x){
+  const title = str(x.title) ? x.title.slice(0, 80) : L('Ohne Titel', 'Untitled');
+  return { id: String(x.id || uid()), title, desc: typeof x.desc === 'string' ? x.desc.slice(0, 600) : '', color: colorOk(x.color) ? x.color : 'blue',
+    icon: normIcon(x.icon, title), dur: clamp(Math.round(+x.dur) || 60, 5, 720), at: +x.at || 0 };
+}
+const tplKey = x => `${String(x.title).trim().toLowerCase()}|${x.color}|${x.icon}`;
+function tplAdd(list, x, at = Date.now()){
+  const n = normTpl({ ...x, id: null, at }), i = list.findIndex(y => tplKey(y) === tplKey(n));
+  if (i >= 0){ const o = list[i]; list.splice(i, 1); n.id = o.id; if (!x.dur) n.dur = o.dur; n.at = Math.max(at, o.at); }
+  list.splice(list.findIndex(y => y.at < n.at) < 0 ? list.length : list.findIndex(y => y.at < n.at), 0, n);
+  if (list.length > TPL_MAX) list.length = TPL_MAX;
+  return n;
 }
 // iPhone-App: Die App hält eine zweite Kopie der Daten außerhalb des Web-Speichers (Ordner der App, sichtbar in
 // „Dateien“). Beim Start gilt der neuere Stand. So gehen die Daten nicht verloren, falls iOS den Web-Speicher leert.
@@ -368,8 +407,33 @@ function setRt(k, id, r, v){
   if (!Object.keys(day).length) delete D.chk[k];
 }
 const todosAt = (k, id) => D.todos.filter(t => t.at && t.at.date === k && t.at.slot === id);
-function atOcc(t){ if (!t.at) return null; const o = findOcc(t.at.date, t.at.slot); return o && !o.skipped ? o : null; }
-const newTodo = (title, at = null, prio = 0) => ({ id: uid(), title, note: '', done: false, doneAt: null, due: null, at, created: Date.now(), prio });
+function atOcc(t){ if (!t.at || typeof t.at.date !== "string") return null; const o = findOcc(t.at.date, t.at.slot); return o && !o.skipped ? o : null; }
+const newTodo = (title, at = null, prio = 0, o = {}) => ({ id: uid(), title, note: '', done: false, doneAt: null, due: o.due || null, dueT: o.due && o.dueT || null, at, created: Date.now(), prio, flag: o.flag ? 1 : 0 });
+// Deadline als Zeitpunkt (ms). Ohne Uhrzeit gilt das Ende des Tages.
+const dueAt = t => t && t.due ? atMs(t.due, t.dueT ? tmin(t.dueT) : DAY_END) : 0;
+const atMs = (k, m) => { const d = pd(k); d.setHours(0, 0, 0, 0); return d.getTime() + m * 60000; };
+// Wie wichtig ein To-Do ist: Priorität, Markierung und wie nah die Deadline ist (überfällig zuerst)
+function imp(t, now = Date.now()){
+  let s = (t.prio || 0) * 10 + (t.flag ? 15 : 0);
+  const d = dueAt(t);
+  if (d){ const h = (d - now) / 36e5; s += h < 0 ? 100 : h < 24 ? 40 : h < 72 ? 20 : h < 168 ? 8 : 2; }
+  return s;
+}
+const byImp = (a, b, now = Date.now()) => imp(b, now) - imp(a, now) || (dueAt(a) || 9e15) - (dueAt(b) || 9e15) || a.created - b.created;
+const important = t => t.flag || (t.prio || 0) >= 2;
+// Offene To-Dos, deren Deadline an diesem Tag in [s, e) liegt (Minuten). Ohne Uhrzeit: nur wenn e das Tagesende erreicht.
+function dlsIn(k, s, e){
+  return D.todos.filter(t => { if (t.due !== k) return false; const m = t.dueT ? tmin(t.dueT) : DAY_END; return m >= s && (m < e || (m === DAY_END && e >= DAY_END)); })
+    .sort((a, b) => dueAt(a) - dueAt(b) || byImp(a, b));
+}
+// Restzeit bis zu einem Zeitpunkt in Worten: „noch 2 Tg. 4 Std.“ oder „seit 3 Std. überfällig“; kurz: „noch 2 Tg.“, „3 Std. überfällig“
+function leftTxt(ms, now = Date.now(), short = false){
+  const d = ms - now, a = Math.abs(d), m = Math.round(a / 6e4), h = Math.floor(m / 60), dd = Math.floor(h / 24);
+  const t = short ? (dd ? (LANG === 'en' ? `${dd}d` : `${dd} Tg.`) : h ? (LANG === 'en' ? `${h}h` : `${h} Std.`) : (LANG === 'en' ? `${m} min` : `${m} Min.`))
+    : dd ? (LANG === 'en' ? `${dd}d ${h % 24}h` : `${dd} Tg. ${h % 24} Std.`) : h ? (LANG === 'en' ? `${h}h ${m % 60}m` : `${h} Std. ${m % 60} Min.`) : (LANG === 'en' ? `${m} min` : `${m} Min.`);
+  if (short) return d >= 0 ? L(`noch ${t}`, `${t} left`) : L(`${t} überfällig`, `${t} overdue`);
+  return d >= 0 ? L(`noch ${t}`, `${t} left`) : L(`seit ${t} überfällig`, `overdue by ${t}`);
+}
 // Wiederkehrende To-Dos an einem Tag anders (t) oder gar nicht (x): ändert nie die Master-Woche
 const rtoOf = (k, oid, rid) => (D.rto[k] && D.rto[k][oid] && D.rto[k][oid][rid]) || null;
 function setRto(k, oid, rid, patch){

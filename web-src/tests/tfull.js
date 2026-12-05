@@ -192,6 +192,8 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await closeAll();
   // Neuer Blocker aus der Woche
   await tap('#navR [data-a="edAdd"]', 650);
+  ok(/Blocker einsetzen/.test(await p.locator(`${top}`).innerText()), '4.1: plus opens the insert picker');
+  await tap(`${top} [data-a="new"]`, 650);
   ok(await p.locator(`${top} .daypick button`).count() === 7, 'new block: day picker for the week');
   await tap(`${top} .daypick [data-v="${days[5]}"]`, 300);
   await p.fill(`${top} [name="title"]`, 'Kino');
@@ -266,7 +268,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const n7 = await p.evaluate(() => { let n = 0; for (let k = today(); k <= addD(today(), 6); k = addD(k, 1)) for (const s of D.slots) if (s.days.includes(wdOf(k))) n++; return n; });
   ok((await txt(`${top} .gf`)).includes(`${n7} Termine`), 'holiday count', n7);
   await tap(`${top} [data-a="_right"]`, 650);
-  ok(await p.evaluate(() => occ(today()).every(o => o.skipped)), 'holidays skip today');
+  ok(await p.evaluate(() => occ(today()).every(o => o.skipped || o.extra)), 'holidays skip today (one-off blocks stay)');
   await tap('[data-a="resetAll"]', 500);
   ok(await p.evaluate(() => occ(today()).some(o => !o.skipped)), 'reset all');
   await tap('[data-a="back"]');
@@ -311,9 +313,9 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   d = await D(); ok(d.todos.some(x => x.id === td.id), 'todo undo');
 
   /* ---------- G: Erinnerungen (App-Seite) ---------- */
-  const plan = await p.evaluate(() => { D.set.push.lead = 0; return notifyPlan(3); });
+  const plan = await p.evaluate(() => { D.set.push.lead = 0; return notifyPlan(3, { on: 1 }); });
   ok(plan.length > 3 && plan.every(x => x.t > Date.now() && x.title && x.body && x.tag), 'notify plan entries', plan.length);
-  const p10 = await p.evaluate(() => { D.set.push.lead = 10; const a = notifyPlan(2)[0]; D.set.push.lead = 0; return a; });
+  const p10 = await p.evaluate(() => { D.set.push.lead = 10; const a = notifyPlan(2, { on: 1 })[0]; D.set.push.lead = 0; return a; });
   ok(p10.title.startsWith('In 10 Min.:'), 'lead time title', p10.title);
   // Abgleich mit nachgebautem Push-Abo: Der Server bekommt nur Uhrzeiten
   let syncBody = null;
@@ -349,28 +351,28 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await tap('#tabs [data-t="set"]', 400);
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-a="export"]')]);
   const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-  ok(exp.app === 'schedule' && exp.data.v === 5 && exp.data.slots.length === 11 && dl.suggestedFilename().startsWith('schedule-backup-'), 'export backup');
-  await p.setInputFiles('#imp', '/tmp/claude-0/exp.json'); await W(500);
+  ok(exp.app === 'schedule' && exp.data.v === 6 && exp.data.slots.length === 11 && dl.suggestedFilename().startsWith('schedule-backup-'), 'export backup');
+  await p.setInputFiles('#imp', require('path').join(__dirname, 'fixtures/backup-v2.json')); await W(500);
   await tap('.layer.al button.b', 600);
   d = await D();
-  ok(d.v === 5 && d.slots.length === 11 && d.slots.every(s => !('type' in s)), 'import v2 backup -> v3 without routines');
+  ok(d.v === 6 && d.slots.length === 11 && d.slots.every(s => !('type' in s)), 'import v2 backup -> v6 without routines');
   ok(d.slots.find(s => s.title === 'Sport').icon === 'barbell' && d.slots.find(s => s.title === 'Fußball').icon === 'football', 'old icons mapped to Apple-like symbols');
   ok(Object.keys(d.chk).length === 0, 'old routine checks dropped');
 
   /* ---------- I: Datenübernahme beim Start ---------- */
-  const v2raw = JSON.stringify(JSON.parse(fs.readFileSync('/tmp/claude-0/exp.json', 'utf8')).data);
+  const v2raw = JSON.stringify(JSON.parse(fs.readFileSync(require('path').join(__dirname, 'fixtures/backup-v2.json'), 'utf8')).data);
   const m2 = await mk(); await m2.p.addInitScript(raw => { if (!sessionStorage.getItem('x')){ sessionStorage.setItem('x', 1); localStorage.clear(); localStorage.setItem('sp.data.v1', raw); } }, v2raw);
   await m2.p.goto(URL); await m2.p.waitForTimeout(700);
   const d2 = await m2.p.evaluate(() => ({ v: JSON.parse(localStorage.getItem('sp.data.v1')).v, n: D.slots.length, bk: !!localStorage.getItem('sp.backup.v2'), tut: !!document.querySelector('.tut'), todos: D.todos.length }));
-  ok(d2.v === 5 && d2.n === 11 && d2.bk, 'v2 data migrated on start + raw backup kept', JSON.stringify(d2));
+  ok(d2.v === 6 && d2.n === 11 && d2.bk, 'v2 data migrated on start + raw backup kept', JSON.stringify(d2));
   ok(d2.tut, 'existing v2 user sees the new introduction once');
   ok(m2.errs.length === 0, 'no errors after v2 migration', m2.errs.join('\n'));
   await m2.ctx.close();
-  const v1raw = JSON.stringify(JSON.parse(fs.readFileSync('/tmp/claude-0/backup.json', 'utf8')).data);
+  const v1raw = JSON.stringify(JSON.parse(fs.readFileSync(require('path').join(__dirname, 'fixtures/backup-v1.json'), 'utf8')).data);
   const m1 = await mk(); await m1.p.addInitScript(raw => { if (!sessionStorage.getItem('x')){ sessionStorage.setItem('x', 1); localStorage.clear(); localStorage.setItem('sp.data.v1', raw); } }, v1raw);
   await m1.p.goto(URL); await m1.p.waitForTimeout(700);
   const d1 = await m1.p.evaluate(() => ({ v: D.v, n: D.slots.length, sport: D.slots.find(s => s.title === 'Sport'), bk: !!localStorage.getItem('sp.backup.v1') }));
-  ok(d1.v === 5 && d1.n > 5 && d1.bk, 'v1 data migrated', JSON.stringify(d1).slice(0, 200));
+  ok(d1.v === 6 && d1.n > 5 && d1.bk, 'v1 data migrated', JSON.stringify(d1).slice(0, 200));
   ok(d1.sport && d1.sport.desc.includes('Gym'), 'v1 note becomes description');
   ok(m1.errs.length === 0, 'no errors after v1 migration', m1.errs.join('\n'));
   await m1.ctx.close();

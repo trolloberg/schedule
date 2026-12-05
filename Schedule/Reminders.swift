@@ -14,6 +14,10 @@ final class Reminders: NSObject {
         let id: String
         let title: String
         let body: String
+        /// Ton: "std" (iOS), "none" oder ein eigener Ton aus www/sounds
+        var sound: String = "std"
+        /// Art: blk (Blocker), td (To-Dos), dl (Deadline), day (Tagesüberblick), exp (Ablauf der App)
+        var kind: String = "blk"
     }
 
     /// Wird aufgerufen, wenn jemand eine Mitteilung antippt
@@ -31,11 +35,12 @@ final class Reminders: NSObject {
     /// - Parameters:
     ///   - on: false löscht alle geplanten Erinnerungen
     ///   - ask: true fragt um Erlaubnis, falls noch nicht entschieden (nur direkt nach einem Tipp auf den Schalter)
-    ///   - hint: Text einer letzten Mitteilung, die ans Öffnen der App erinnert, wenn nicht alles in den Plan passt
-    func sync(on: Bool, ask: Bool, items: [Item], hint: String, done: @escaping @Sendable ([String: Any]) -> Void) {
+    ///   - hint: Text einer Mitteilung, die ans Öffnen der App erinnert, wenn nicht alles in den Plan passt
+    ///   - hintAt: Zeitpunkt dafür (Millisekunden), 0 = nach der letzten Erinnerung
+    func sync(on: Bool, ask: Bool, items: [Item], hint: String, hintAt: Double = 0, done: @escaping @Sendable ([String: Any]) -> Void) {
         work.async {
             let gate = DispatchSemaphore(value: 0)
-            self.run(on: on, ask: ask, items: items, hint: hint) { result in
+            self.run(on: on, ask: ask, items: items, hint: hint, hintAt: hintAt) { result in
                 done(result)
                 gate.signal()
             }
@@ -44,7 +49,7 @@ final class Reminders: NSObject {
         }
     }
 
-    private func run(on: Bool, ask: Bool, items: [Item], hint: String, done: @escaping @Sendable ([String: Any]) -> Void) {
+    private func run(on: Bool, ask: Bool, items: [Item], hint: String, hintAt: Double, done: @escaping @Sendable ([String: Any]) -> Void) {
         center.getNotificationSettings { settings in
             let status = settings.authorizationStatus
             guard on else {
@@ -56,7 +61,7 @@ final class Reminders: NSObject {
                 guard ask else { self.reply(status, done); return }
                 self.center.requestAuthorization(options: self.askOptions) { granted, _ in
                     if granted {
-                        self.schedule(items, hint: hint) { self.report(done) }
+                        self.schedule(items, hint: hint, hintAt: hintAt) { self.report(done) }
                     } else {
                         self.report(done)
                     }
@@ -64,17 +69,17 @@ final class Reminders: NSObject {
             case .denied:
                 self.clear { self.reply(status, done) }
             default:
-                self.schedule(items, hint: hint) { self.report(done) }
+                self.schedule(items, hint: hint, hintAt: hintAt) { self.report(done) }
             }
         }
     }
 
     /// Eine Mitteilung in fünf Sekunden, zum Ausprobieren
-    func test(title: String, body: String) {
+    func test(title: String, body: String, sound: String = "std") {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
+        content.sound = Sounds.notificationSound(sound)
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
         center.add(UNNotificationRequest(identifier: "test", content: content, trigger: trigger), withCompletionHandler: nil)
     }
@@ -107,7 +112,7 @@ final class Reminders: NSObject {
         }
     }
 
-    private func schedule(_ items: [Item], hint: String, then: @escaping () -> Void) {
+    private func schedule(_ items: [Item], hint: String, hintAt: Double, then: @escaping () -> Void) {
         center.getPendingNotificationRequests { requests in
             self.center.removePendingNotificationRequests(withIdentifiers: self.plannedIds(requests))
             let now = Date().timeIntervalSince1970 * 1000
@@ -118,22 +123,36 @@ final class Reminders: NSObject {
                 let content = UNMutableNotificationContent()
                 content.title = item.title
                 content.body = item.body
-                content.sound = .default
-                content.threadIdentifier = item.id.hasPrefix("exp-") ? "ablauf" : "blocker"
+                content.sound = Sounds.notificationSound(item.sound)
+                content.threadIdentifier = Self.thread(item)
+                // Deadlines und der Tagesüberblick stehen in der Zusammenfassung von iOS weiter oben
+                content.relevanceScore = item.kind == "dl" ? 0.9 : item.kind == "day" ? 0.7 : 0.5
                 group.enter()
                 self.center.add(self.request(self.prefix + item.id, content, at: item.time, calendar)) { _ in group.leave() }
             }
-            // Passt nicht alles in den Plan: nach der letzten Erinnerung einmal ans Öffnen erinnern
-            if !hint.isEmpty, let last = list.last(where: { !$0.id.hasPrefix("exp-") }) {
+            // Passt nicht alles in den Plan: zur ersten fehlenden Erinnerung (sonst nach der letzten) ans Öffnen erinnern
+            let hintTime = hintAt > now + 3000 ? hintAt - 60_000 : (list.last(where: { $0.kind != "exp" })?.time ?? 0) + 60_000
+            if !hint.isEmpty, hintTime > now + 3000 {
                 let content = UNMutableNotificationContent()
                 content.title = "Schedule"
                 content.body = hint
                 content.sound = .default
                 content.threadIdentifier = "hinweis"
                 group.enter()
-                self.center.add(self.request(self.hintId, content, at: last.time + 60_000, calendar)) { _ in group.leave() }
+                self.center.add(self.request(self.hintId, content, at: hintTime, calendar)) { _ in group.leave() }
             }
             group.notify(queue: .global(qos: .userInitiated)) { then() }
+        }
+    }
+
+    /// Gruppe in der Mitteilungszentrale: gleiche Arten liegen zusammen
+    private static func thread(_ item: Item) -> String {
+        switch item.kind {
+        case "exp": return "ablauf"
+        case "td": return "todos"
+        case "dl": return "deadline"
+        case "day": return "tag"
+        default: return item.id.hasPrefix("exp-") ? "ablauf" : "blocker"
         }
     }
 

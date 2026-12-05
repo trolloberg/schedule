@@ -586,6 +586,82 @@ input[type=time]::-webkit-calendar-picker-indicator,input[type=date]::-webkit-ca
 .wkp.asg .blk{box-shadow:0 0 0 1.5px rgba(255,255,255,.6) inset}
 .wkp.asg .blk.sel{box-shadow:0 0 0 3px var(--label) }
 @media (prefers-reduced-motion: reduce){.fglow{animation:none}.fring .pg,.fhd{transition:none}}
+/* ---------- 4.1: Einsetzen, Stauchen, Deadlines, Markierungen ---------- */
+/* Woche: Vorschau beim Verlängern (gestaucht) und beim Einsetzen (überdeckt) */
+.wk.editing .blk.sq{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.75),0 1px 4px var(--cs)}
+.wk.editing .blk.cov{opacity:.3;animation:none}
+.wk.editing .blk.part{opacity:.62}
+.wk.place .blk{animation:none}
+.wk.place .wk-c{cursor:copy}
+/* Deadline im Blocker: kleine Fahne oben links; Marke an der Uhrzeit der Deadline */
+.blk.dlb{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55),inset 0 1px 0 rgba(255,255,255,.45),0 1px 4px var(--cs)}
+.dlf{position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff;color:var(--red);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.dlf .i{width:10px!important;height:10px!important;display:block!important}
+.blk.xxs .dlf{top:50%;margin-top:-7.5px}
+.dlm{position:absolute;left:auto;right:1px;width:18px;height:18px;border-radius:50%;z-index:62;background:var(--card);color:var(--orange);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1.5px var(--orange),0 2px 5px rgba(0,0,0,.2)}
+.dlm.hi{color:#fff;background:var(--red);box-shadow:0 0 0 1.5px var(--card),0 2px 5px rgba(0,0,0,.25)}
+.dlm .i{width:11px;height:11px}
+.dlm::before{content:"";position:absolute;right:16px;top:8px;width:10px;border-top:1.5px solid currentColor;opacity:.7}
+.dlm.hi::before{border-color:var(--red)}
+.wk.editing .dlm,.wkp.asg .dlm{pointer-events:none;opacity:.5}
+.hdf{position:absolute;right:2px;top:-2px;color:var(--red)}
+.hdf .i{width:12px;height:12px}
+/* Leiste beim Einsetzen */
+.edbar.plc{padding-left:10px}
+.edbar.plc .tile{width:34px;height:34px;border-radius:10px}
+.edbar.plc .tx{display:flex;flex-direction:column;align-items:flex-start}
+.edbar.plc .tx b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.edbar.plc .pdur{height:auto;padding:1px 0;background:none;color:var(--tint);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:2px}
+.edbar.plc .pdur .i{width:13px;height:13px}
+.edhint.plc{color:var(--label)}
+.cell .pick{display:flex;align-items:center;gap:12px;text-align:left;flex:1;min-width:0}
+.cell .pick:active{opacity:.55}
+/* Heute: Deadlines, Markierung, Knopf „Ganzer Tag“ */
+.fhint.glass{opacity:1;background:rgba(255,255,255,.2);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;min-height:40px;padding:8px 16px;border-radius:20px}
+.fhint.glass:active{background:rgba(255,255,255,.3)}
+.fti.fdl .bx{border-style:solid;background:rgba(255,255,255,.2)}
+.fti.fdl .bx .i{opacity:1;color:inherit;width:13px;height:13px}
+.fti .fdt{flex:none;font-size:13px;font-weight:700;padding:3px 8px;border-radius:9px;background:rgba(255,255,255,.22);font-variant-numeric:tabular-nums}
+.flg{display:inline-flex;color:var(--orange);flex:none;margin-right:4px;vertical-align:-2px}
+.flg .i{width:15px;height:15px}
+.fti .flg,.pin .flg{color:inherit;opacity:.9}
+.tdl .dli{color:var(--label)}
+.tdl .dli .bx{border-color:var(--red);color:var(--red)}
+.tdl .dli .bx .i{width:11px;height:11px}
+.tdl .dli b{flex:none;font-size:13px;font-weight:600;color:var(--red);margin-left:auto;padding-left:6px;font-variant-numeric:tabular-nums}
+.tdl .flg .i{width:13px;height:13px}
+/* Productivity: wichtigste Aufgabe, Optionen für neue To-Dos, Deadlines */
+.topc{margin-top:16px;border-radius:var(--r);padding:14px 16px 16px}
+.topc .tk{font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--tint)}
+.topc.soon .tk{color:var(--orange)} .topc.late .tk{color:var(--red)}
+.topc .tr2{display:flex;align-items:center;gap:12px;margin-top:8px}
+.topc .cg{flex:1;min-width:0;text-align:left;display:block}
+.topc .tt{display:block;font-size:19px;font-weight:700;letter-spacing:-.3px;line-height:1.2;overflow-wrap:anywhere}
+.topc .ts{display:block;font-size:14px;color:var(--label2);margin-top:2px}
+.topc .tl2{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:15px}
+.topc .tl2 b{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+.topc.soon .tl2 b{color:var(--orange)} .topc.late .tl2 b{color:var(--red)}
+.topc .bar{flex:1;height:6px;border-radius:3px;background:var(--fill);overflow:hidden}
+.topc .bar i{display:block;height:100%;border-radius:3px;background:var(--tint)}
+.topc.soon .bar i{background:var(--orange)} .topc.late .bar i{background:var(--red)}
+.nto{display:flex;gap:8px;padding:2px 14px 12px 56px;flex-wrap:wrap}
+.chip2{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 12px;border-radius:16px;background:var(--fill);font-size:14px;font-weight:600;color:var(--label2);transition:background .15s,color .15s}
+.chip2 .i{width:15px;height:15px}
+.chip2.on{background:color-mix(in srgb,var(--tint) 16%,transparent);color:var(--tint)}
+.chip2.fl.on{background:color-mix(in srgb,var(--orange) 18%,transparent);color:var(--orange)}
+.chip2 .prio{margin-right:0}
+.ntd{display:none;gap:10px;padding:0 14px 14px 56px;flex-wrap:wrap}
+.ntd.on{display:flex}
+.cell .cs.soon{color:var(--orange)}
+.cell.fgd::after{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 2px 2px 0;background:var(--orange)}
+.dlg .tile .i{width:16px;height:16px}
+/* Einstellungen: Töne */
+.tone{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left}
+.tone:active{opacity:.55}
+.play{width:32px;height:32px;border-radius:50%;background:var(--fill);color:var(--tint);display:flex;align-items:center;justify-content:center;flex:none}
+.play .i{width:16px;height:16px}
+.wstat{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--label3);margin-right:6px;vertical-align:1px}
+.wstat.ok{background:var(--green)} .wstat.no{background:var(--orange)}
 </style>
 </head>
 <body>

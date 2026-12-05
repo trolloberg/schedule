@@ -1,4 +1,4 @@
-# Schedule 4.0 – Überblick für Entwickler
+# Schedule 4.1 – Überblick für Entwickler
 
 Schedule ist eine private Stundenplan-App fürs iPhone: eine feste **Master-Woche** aus wiederkehrenden Blöcken („Blocker“),
 dazu Abweichungen pro Tag, To-Dos und eine kleine Statistik. Die App ist nicht im App Store, sie wird per Sideloading
@@ -9,10 +9,10 @@ aufs eigene iPhone geladen. Sie braucht kein Internet, hat keinen Server und kei
 
 | | |
 |---|---|
-| Version | 4.0.0 (Build 1), Datenformat `DATA_V = 5` |
+| Version | 4.1.0 (Build 2), Datenformat `DATA_V = 6` |
 | Plattform | iOS 17 oder neuer, nur iPhone, nur Hochformat |
-| Kennung | `io.github.trolloberg.schedule` |
-| Sprachen | Swift (UIKit, Swift-5-Sprachmodus) und HTML/CSS/JavaScript ohne Framework |
+| Kennung | `io.github.trolloberg.schedule`, Widget `io.github.trolloberg.schedule.widget`, App-Gruppe `group.io.github.trolloberg.schedule` |
+| Sprachen | Swift (UIKit, SwiftUI und WidgetKit für die Widgets, Swift-5-Sprachmodus) und HTML/CSS/JavaScript ohne Framework |
 | Abhängigkeiten | keine (kein CocoaPods, kein SPM, kein npm in der App) |
 | Gebaut mit | Xcode 26.6, iOS-SDK 26.5, Swift 6.3 auf GitHub Actions (`macos-latest`) |
 | Tests | 778 automatische Prüfungen der Oberfläche (Playwright) und 13 Starts im Simulator |
@@ -44,10 +44,18 @@ flowchart TB
     DS["DataStore<br/>Datenkopie, Sicherungen"]
     RM["Reminders<br/>lokale Mitteilungen"]
     SUP["Support<br/>Look, Haptik, AppInfo"]
-    WVC --> BSH & DS & RM & SUP
+    SND["Sounds<br/>eigene Töne"]
+    WB["WidgetBridge<br/>Plan für die Widgets"]
+    WVC --> BSH & DS & RM & SUP & SND & WB
+  end
+  subgraph wx["Widget-Erweiterung · SwiftUI, WidgetKit"]
+    NOW["Jetzt (4x2)"]
+    DAY["Heute (4x4)"]
   end
   UI <-->|"postMessage ⇄ evaluateJavaScript"| WVC
   DS --> FILES[("Dateien-App<br/>Schedule › Sicherungen")]
+  WB --> GRP[("App-Gruppe<br/>schedule-widget.json")]
+  GRP --> NOW & DAY
 ```
 
 Gestartet wird über `AppDelegate` → `SceneDelegate` → `WebViewController`.
@@ -119,18 +127,48 @@ Die Oberfläche berechnet bei jedem Öffnen und nach jeder Änderung die nächst
 schickt höchstens 59 Mitteilungen (Termine plus bis zu 3 Hinweise vor dem Ablauf der Signatur) und dahinter einen Hinweis „bitte öffnen“. `Reminders` ersetzt den alten Plan
 (Kennungen `plan.*`) komplett. Abgleiche laufen nacheinander auf einer eigenen Queue, damit sich zwei nicht vermischen.
 
+### Mitteilungen ab 4.1
+
+Fünf Arten, jede mit eigenem Schalter und eigenem Ton (Einstellungen › Mitteilungen):
+
+| Art | Kennung | Wann | Ton (Feld in `set.push`) |
+|---|---|---|---|
+| Blocker | `blk-<Datum>-<Id>` | zu Beginn (oder `lead` Minuten vorher), nur für eingeschaltete Blocker (`off` = ausgeschaltete Master-Blocker, `x` = einmalige Blocker) | `snd` |
+| To-Dos | `td-<Datum>-<Id>` | zu Beginn eines Blockers mit offenen To-Dos, der selbst keine Mitteilung bekommt (sonst stehen die To-Dos in dessen Text) | `tds` |
+| Deadlines | `dl-<To-Do>-<Minuten>` | zu den Zeiten in `dlL` vor der Deadline (z. B. 1 Tag, 1 Std., zur Zeit), mit `dlP` nur wichtige (Priorität ab mittel oder markiert) | `dls` |
+| Tagesüberblick | `day-<Datum>` | jeden Morgen um `dayT`: Zahl der Blocker, To-Dos und Deadlines, erster Blocker | `days` |
+| Ablauf der App | `exp-48/24/3` | vor dem Ende der 7 Tage | iOS-Standard |
+
+`pickPlan()` wählt aus allem höchstens 59 Einträge: zuerst die Ablauf-Hinweise, dann bis zu 12 Deadlines, dann der Rest nach Zeit.
+Fällt etwas weg, kommt der Hinweis „bitte öffnen“ eine Minute vor dem ersten fehlenden Eintrag (`hintAt`).
+Töne: `web-src/sounds/gen.py` erzeugt sieben WAV-Dateien (`Schedule/www/sounds/`). `Sounds.install()` kopiert sie beim Start nach
+`Library/Sounds`, nur dort (oder im Hauptordner) spielt iOS eigene Töne für Mitteilungen. `std` = Ton von iOS, `none` = ohne Ton.
+
+### Widgets
+
+Zwei Widgets in der Erweiterung `ScheduleWidget` (`StaticConfiguration`): **Jetzt** (`systemMedium`, 4x2: laufender Blocker mit Countdown und
+Fortschritt, sonst „Frei bis …“, dazu der nächste Blocker) und **Heute** (`systemLarge`, 4x4: Zeitstrahl ab dem laufenden Blocker, Deadlines und offene To-Dos).
+Die Oberfläche schickt nach jeder Änderung `widgetData()` (7 Tage, To-Dos für heute und morgen) per `post('widget')`, `WidgetBridge` legt die Datei
+`schedule-widget.json` in der App-Gruppe ab und ruft `WidgetCenter.reloadAllTimelines()`. Die Timeline hat einen Eintrag an jedem Beginn und Ende
+eines Blockers und an Mitternacht (36 Stunden voraus), Countdowns laufen über `Text(timerInterval:)` ohne Neuzeichnen. Ein Tipp öffnet `schedule://today`.
+
+Die App-Gruppe wird zur Laufzeit gesucht (`WStore.groupCandidates()`): zuerst `ALTAppGroups` aus der Info.plist (setzt AltStore beim Signieren),
+dann die Gruppen aus `embedded.mobileprovision`, zuletzt `group.io.github.trolloberg.schedule`. Ohne passende Gruppe meldet `__nativeWidget` den Grund,
+Einstellungen › Widgets zeigt ihn an. Der Bau liefert deshalb zwei App-Dateien: `Schedule.ipa` (mit Widget, ad hoc signiert mit `Schedule/AppGroup.entitlements`)
+und `Schedule-ohne-Widgets.ipa`. Im Debug-Build zeichnet `WidgetBridge.renderPreviews` beide Widgets als PNG nach `Library/Caches` (Prüfung im Simulator).
+
 ### Ablauf der Signatur
 
 Mit einer kostenlosen Apple-ID läuft eine selbst geladene App 7 Tage. `AppInfo.expiry` liest das Datum aus
 `embedded.mobileprovision` (`ExpirationDate`), die Oberfläche zeigt es unter Einstellungen › Über Schedule und warnt zwei Tage vorher.
 
-## Datenmodell (`DATA_V = 5`)
+## Datenmodell (`DATA_V = 6`)
 
 Beschrieben am Anfang des Abschnitts „Daten“ in [`web-src/p2_core.js`](web-src/p2_core.js). Gekürztes Beispiel:
 
 ```jsonc
 {
-  "v": 5,
+  "v": 6,
   // Master-Woche: wiederkehrende Blocker, days 1 = Montag … 7 = Sonntag, rt = To-Dos bei jedem Termin
   "slots": [{ "id": "m3k9a1", "title": "Training", "desc": "", "start": "18:00", "end": "19:30",
               "days": [2, 4], "color": "green", "icon": "barbell", "rt": [{ "id": "r1", "title": "Tasche packen" }] }],
@@ -139,8 +177,11 @@ Beschrieben am Anfang des Abschnitts „Daten“ in [`web-src/p2_core.js`](web-s
   // abgehakte wiederkehrende To-Dos: chk[Datum][Termin-Id][To-Do-Id] = 1
   "chk":  { "2026-11-13": { "m3k9a1": { "r1": 1 } } },
   // offene einmalige To-Dos (erledigte werden gelöscht und nur gezählt), at = einem Termin zugeordnet
-  "todos": [{ "id": "t7", "title": "Rechnung zahlen", "note": "", "prio": 2, "due": null,
+  // prio 0–3, flag = markiert, due/dueT = Deadline (Datum, Uhrzeit oder null = Tagesende)
+  "todos": [{ "id": "t7", "title": "Rechnung zahlen", "note": "", "prio": 2, "flag": 1, "due": "2026-11-20", "dueT": "18:00",
               "at": { "date": "2026-11-14", "slot": "m3k9a1" }, "created": 1794560000000, "done": false, "doneAt": null }],
+  // eigene Blocker zum schnellen Einsetzen in der Woche (aus einmaligen Blockern), zuletzt benutzte zuerst
+  "tpl":  [{ "id": "p1", "title": "Zahnarzt", "desc": "", "color": "red", "icon": "medkit", "dur": 45, "at": 1794560000000 }],
   // wiederkehrende To-Dos nur an einem Tag anders (t) oder entfernt (x)
   "rto":  {},
   // Wochenbewertungen aus 3.2, werden nur aufbewahrt
@@ -148,12 +189,25 @@ Beschrieben am Anfang des Abschnitts „Daten“ in [`web-src/p2_core.js`](web-s
   // Zähler erledigter To-Dos: gesamt und pro Tag (ein Jahr)
   "stat": { "n": 42, "d": { "2026-11-13": 3 } },
   "set":  { "theme": "auto", "lang": "auto", "clock": "auto", "ws": 1, "snap": 15, "dur": 60, "dayS": 7, "dayE": 23,
-            "push": { "on": 0, "url": "", "lead": 0, "exp": 0 }, "tut": 3 }
+            "push": { "on": 0, "url": "", "lead": 0, "exp": 0, "snd": "std", "off": [], "x": 1, "td": 0, "tds": "std",
+                      "dl": 0, "dlL": [60, 0], "dlP": 0, "dls": "kristall", "day": 0, "dayT": "07:30", "days": "sanft" }, "tut": 3 }
 }
 ```
 
 Grundidee: Die Master-Woche wird beim Bearbeiten einer konkreten Woche **nie** verändert. Änderungen landen als Abweichung in `ov[Datum]`.
 `occ(datum)` setzt daraus die Termine eines Tages zusammen (mit Zwischenspeicher `OCC`, der bei jedem `save()` geleert wird).
+`migrate()` hebt alte Stände an (4.0 → 4.1: `dueT` und `flag` für To-Dos, neue Felder in `push`, `tpl` aus den bisherigen einmaligen Blockern).
+
+### Regeln der Wochenbearbeitung (4.1, `web-src/p5_edit.js`)
+
+- **Grenzen des Tages** (`dayFrame`): frühester Beginn und spätestes Ende der ganzen Master-Woche („Aufsteh-“ und „Schlafgrenze“), erweitert um die Blocker des Tages selbst.
+- **Kürzen** ändert nur den Blocker, die Zeit wird frei. **Löschen** lässt die Zeit ebenfalls frei, nichts rückt nach.
+- **Verlängern** (`resizePlan`) schiebt alle Blocker dahinter (oder davor) gemeinsam wie eine Stange. An der Grenze verschwinden zuerst die Lücken an der Wand,
+  danach wird gestaucht: zuerst der letzte (oder erste) Blocker des Tages bis auf 5 Minuten, dann der nächste (`packDown`/`packUp`, `MINP = 5`).
+  `fitResize` begrenzt das Ziehen, sodass jeder geschobene Blocker mindestens 5 Minuten behält.
+- **Verschieben** (`movePlan`): Die anderen weichen aus (`pushAside`) und stauen sich an den Grenzen genauso. Hineinlegen in einen anderen Blocker gibt es nicht mehr.
+- **Einsetzen** (`insertPicker`, `applyPlace`): eigene Blocker (`tpl`) oder Blocker der Master-Woche auswählen, dann Tag und Uhrzeit antippen.
+  Der neue Blocker überdeckt (`carve`): Teilweise überdeckte werden gekürzt oder geteilt, ganz überdeckte fallen an dem Tag aus, vorher kommt eine Rückfrage.
 
 ## Die Oberfläche (`web-src/`)
 
@@ -186,8 +240,9 @@ in fester Reihenfolge aneinander, setzt die Symbole ein und schreibt `Schedule/w
 oder von Hand unter **Actions › iOS-App bauen › Run workflow**. Ein Lauf dauert etwa 15 Minuten.
 
 1. Oberfläche aus `web-src/` bauen.
-2. App für den Simulator bauen (Debug).
-3. App-Datei fürs iPhone bauen (Release, arm64, **unsigniert**) und als `Schedule.ipa` packen.
+2. App für den Simulator bauen (Debug, mit App-Gruppe; klappt das nicht, ohne).
+3. App-Datei fürs iPhone bauen (Release, arm64) und zweimal packen: `Schedule.ipa` mit Widget (ad hoc signiert, damit die App-Gruppe in der Datei steht)
+   und `Schedule-ohne-Widgets.ipa` (unsigniert, ohne Erweiterung).
 4. Ergebnis sofort im Zweig `ios-build` ablegen ([`ci/ablegen.sh`](ci/ablegen.sh)).
 5. Simulator „iPhone 17 Pro“ starten und die App mehrmals starten und prüfen ([`ci/simtest.sh`](ci/simtest.sh), Prüfskripte `ci/t*.js`).
    Weil der Simulator auf GitHub manchmal hängt, läuft jede Prüfung losgelöst mit fester Zeitgrenze ([`ci/wachhund.sh`](ci/wachhund.sh)).
@@ -291,11 +346,12 @@ Zusammen: rund **1 000 Zeilen Swift** und **3 200 Zeilen Oberfläche** (davon 60
 
 | Zweig | Inhalt |
 |---|---|
-| `ios-app` | iPhone-App 4.0 (dieser Code) |
+| `ios-app` | iPhone-App 4.1 (dieser Code) |
 | `ios-build` | nur Bau-Ergebnisse (App-Datei, Bildschirmfotos, Protokolle), wird bei jedem Bau neu geschrieben |
 | `gh-pages` | Web-App 3.3.0 unter https://trolloberg.github.io/schedule/ (Standard-Zweig, nur noch für den Umzug der Daten) |
 
 ## Offen
 
-- Noch nicht auf einem echten iPhone geprüft: Signieren mit Sideloadly, Haptik, Mitteilungen auf dem Sperrbildschirm, echtes Ablaufdatum.
+- Noch nicht auf einem echten iPhone geprüft: Signieren mit Sideloadly, Haptik, Mitteilungen auf dem Sperrbildschirm, echtes Ablaufdatum,
+  eigene Töne und ob die Widgets mit Sideloadly und kostenloser Apple-ID eine App-Gruppe bekommen (mit AltStore sollte es gehen).
 - Mit kostenloser Apple-ID muss die App alle 7 Tage neu geladen werden (die Daten bleiben erhalten).

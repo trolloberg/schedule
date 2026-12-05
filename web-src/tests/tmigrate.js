@@ -1,4 +1,4 @@
-// Umzug: Backup aus der Web-App 3.3.0 (so wie sie auf GitHub Pages liegt) sichern und in die iPhone-App 4.0 laden.
+// Umzug: Backup aus der Web-App 3.3.0 (so wie sie auf GitHub Pages liegt) sichern und in die iPhone-App 4.1 laden.
 // Geprüft wird, dass dabei nichts verloren geht: Master-Woche, Abweichungen, To-Dos, Haken, Zähler, Einstellungen.
 // Aufruf: OLD=<Adresse der alten App> node tmigrate.js   (ohne OLD wird die Kopie im Nachbarordner des Servers genommen)
 const { chromium } = require('playwright');
@@ -89,13 +89,13 @@ const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !A
         if (window.__nativeNotify) window.__nativeNotify({ rid: m.rid, status: window.__perm, granted: window.__perm === 'authorized', n, until: n ? m.plan[n - 1].t : 0 });
       }, 40);
     } } } };
-    window.__nativeBoot = { env: null, info: { version: '4.0.0', build: '1', lang: 'de', ios: '26.5', safe: { t: 62, b: 34 } } };
+    window.__nativeBoot = { env: null, info: { version: '4.1.0', build: '2', lang: 'de', ios: '26.5', safe: { t: 62, b: 34 } } };
   });
   const p = await c2.newPage(); p.setDefaultTimeout(5000); watch(p, 'neu');
   const W = ms => p.waitForTimeout(ms);
   const msgs = t => p.evaluate(t => window.__msgs.filter(m => m.t === t), t);
   await p.goto(NEW); await W(600);
-  ok(await p.evaluate(() => NATIVE === true && APP_VERSION === '4.0.0'), 'neue App ist 4.0.0 in der iPhone-Hülle');
+  ok(await p.evaluate(() => NATIVE === true && APP_VERSION === '4.1.0'), 'neue App ist 4.1.0 in der iPhone-Hülle');
   ok(await p.evaluate(() => today()) === made.k, 'beide Apps sehen denselben Tag', made.k);
   ok(await p.locator('.tut').count() === 1, 'neue App startet mit der Einführung');
   // Weg aus der Anleitung: Überspringen, Einstellungen, Backup laden, Datei wählen, Laden
@@ -110,12 +110,17 @@ const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !A
   ok(/Backup geladen/.test(await p.locator('#toast').innerText()), 'Meldung „Backup geladen“', await p.locator('#toast').innerText());
   await W(600);
   const newD = await p.evaluate(() => JSON.parse(JSON.stringify(D)));
-  for (const key of ['slots', 'ov', 'chk', 'todos', 'rto', 'rev', 'stat']) ok(stable(newD[key]) === stable(oldD[key]), 'unverändert übernommen: ' + key, stable(newD[key]).slice(0, 200) + ' <> ' + stable(oldD[key]).slice(0, 200));
+  // 4.1 ergänzt bei To-Dos nur leere Felder (dueT = keine Uhrzeit, flag = nicht markiert), alles andere bleibt gleich
+  const old41 = t => ({ ...t, dueT: t.dueT || null, flag: t.flag ? 1 : 0 });
+  const cmp = (d, key) => key === 'todos' ? d.todos.map(old41) : d[key];
+  for (const key of ['slots', 'ov', 'chk', 'todos', 'rto', 'rev', 'stat']) ok(stable(cmp(newD, key)) === stable(cmp(oldD, key)), 'unverändert übernommen: ' + key, stable(newD[key]).slice(0, 200) + ' <> ' + stable(oldD[key]).slice(0, 200));
+  ok(newD.todos.every(t => t.dueT === null && t.flag === 0), 'neue To-Do-Felder leer (keine Uhrzeit, nicht markiert)');
+  ok(Array.isArray(newD.tpl), 'eigene Blocker (tpl) vorhanden', JSON.stringify(newD.tpl).slice(0, 200));
   const setA = Object.assign({}, newD.set), setB = Object.assign({}, oldD.set); delete setA.push; delete setB.push;
   ok(stable(setA) === stable(setB), 'Einstellungen übernommen', stable(setA) + ' <> ' + stable(setB));
   ok(newD.set.push.lead === 10, 'Vorlauf der Erinnerungen übernommen', stable(newD.set.push));
   ok(newD.set.push.on === 0, 'Schalter für Erinnerungen ist aus, solange iOS nicht gefragt wurde', stable(newD.set.push));
-  ok(newD.v === 5, 'Datenformat 5');
+  ok(newD.v === 6, 'Datenformat 6');
   ok(await p.evaluate(() => document.documentElement.getAttribute('data-theme')) === 'dark', 'dunkles Erscheinungsbild aus dem Backup gilt sofort');
   // Die Kopie in der App enthält den geladenen Stand
   const sv = (await msgs('save')).pop();
@@ -158,7 +163,7 @@ const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !A
   /* ---------- 5. Neustart: alles bleibt ---------- */
   await p.reload(); await W(600);
   const again = await p.evaluate(() => JSON.parse(JSON.stringify(D)));
-  ok(stable(again.slots) === stable(oldD.slots) && stable(again.ov) === stable(oldD.ov) && stable(again.todos) === stable(oldD.todos), 'nach Neustart unverändert');
+  ok(stable(again.slots) === stable(oldD.slots) && stable(again.ov) === stable(oldD.ov) && stable(again.todos.map(old41)) === stable(oldD.todos.map(old41)), 'nach Neustart unverändert');
   ok(await p.locator('.tut').count() === 0, 'keine Einführung mehr nach dem Laden');
 
   ok(errs.length === 0, 'keine Fehler in der Konsole', errs.join('\n'));

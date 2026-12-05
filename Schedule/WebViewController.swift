@@ -171,7 +171,8 @@ final class WebViewController: UIViewController {
         if scroll.contentOffset != .zero { scroll.setContentOffset(.zero, animated: false) }
     }
 
-    private func openDay() {
+    /// Heute zeigen (nach einem Tipp auf eine Mitteilung oder ein Widget)
+    func openDay() {
         guard ready else { openDayWhenReady = true; return }
         webView.evaluateJavaScript("window.__nativeGo && window.__nativeGo('day')", completionHandler: nil)
     }
@@ -215,7 +216,15 @@ final class WebViewController: UIViewController {
             syncReminders(body)
 
         case "notifyTest":
-            Reminders.shared.test(title: body["title"] as? String ?? "Schedule", body: body["body"] as? String ?? "")
+            Reminders.shared.test(title: body["title"] as? String ?? "Schedule", body: body["body"] as? String ?? "", sound: body["snd"] as? String ?? "std")
+
+        case "sound":
+            Sounds.preview(body["n"] as? String ?? "std")
+
+        case "widget":
+            let result = WidgetBridge.write(body["json"] as? String ?? "")
+            TestLog.write("widget ok=\(result["ok"] as? Bool ?? false) why=\(result["why"] as? String ?? "-") group=\(result["group"] as? String ?? "-") ext=\(result["ext"] as? Bool ?? false)")
+            call("__nativeWidget", result)
 
         case "export":
             exportBackup(name: body["name"] as? String ?? "schedule-backup.json", text: body["text"] as? String ?? "")
@@ -268,9 +277,11 @@ final class WebViewController: UIViewController {
         var items: [Reminders.Item] = []
         for raw in (body["plan"] as? [[String: Any]]) ?? [] {
             guard let time = (raw["t"] as? NSNumber)?.doubleValue, let id = raw["id"] as? String, !id.isEmpty else { continue }
-            items.append(Reminders.Item(time: time, id: id, title: raw["title"] as? String ?? "Schedule", body: raw["body"] as? String ?? ""))
+            items.append(Reminders.Item(time: time, id: id, title: raw["title"] as? String ?? "Schedule", body: raw["body"] as? String ?? "",
+                                        sound: raw["snd"] as? String ?? "std", kind: raw["kind"] as? String ?? "blk"))
         }
-        Reminders.shared.sync(on: flag(body["on"]), ask: flag(body["ask"]), items: items, hint: body["hint"] as? String ?? "") { [weak self] result in
+        let hintAt = (body["hintAt"] as? NSNumber)?.doubleValue ?? 0
+        Reminders.shared.sync(on: flag(body["on"]), ask: flag(body["ask"]), items: items, hint: body["hint"] as? String ?? "", hintAt: hintAt) { [weak self] result in
             let out = result.merging(["rid": rid]) { _, new in new }
             let note = "notify \(out["status"] as? String ?? "?") n=\((out["n"] as? Int) ?? 0)"
             DispatchQueue.main.async { [weak self] in
