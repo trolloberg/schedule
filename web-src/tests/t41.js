@@ -1,4 +1,4 @@
-// Tests für 4.1: Stange und Stauchen an den Grenzen, Einsetzen aus der Auswahl, Heute ohne Lücken gelöschter Blocker,
+// Tests für 4.1/4.2: Überschreiben statt Schieben, Einsetzen aus der Bibliothek mit Tag und Uhrzeit, Heute ohne Lücken gelöschter Blocker,
 // Aufgaben mit Priorität, Markierung und Deadline, Mitteilungsplan (Arten, Töne, Vorrang für Deadlines), Widget-Daten, Daten v6
 const { chromium } = require('playwright');
 const URL = 'http://localhost:8099/stundenplan/';
@@ -24,41 +24,29 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const mon = '2026-12-07', tue = '2026-12-08', thu = '2026-12-10';
   ok(await p.evaluate(() => today()) === mon, 'clock: monday', await p.evaluate(() => today()));
   const sid = t => p.evaluate(t => D.slots.find(s => s.title === t).id, t);
+  const tmin2 = v => +v.slice(0, 2) * 60 + +v.slice(3, 5);
   const occT = (k, id) => p.evaluate(([k, id]) => { const o = findOcc(k, id); return o ? (o.skipped ? 'skip' : o.start + '-' + o.end) : null; }, [k, id]);
   const dayT = k => p.evaluate(k => occ(k).filter(o => !o.skipped).map(o => o.title + ' ' + o.start + '-' + o.end + (o.extra ? '*' : '')), k);
   const heim = await sid('Heimweg'), sport = await sid('Sport'), arbeit = await sid('Arbeit'), essen = await sid('Abendessen');
 
-  /* ---------- 1. Regeln als reine Funktionen ---------- */
+  /* ---------- 1. Regeln als reine Funktionen (4.2: überschreiben, nichts schieben oder stauchen) ---------- */
   const R = await p.evaluate(() => {
-    const T = l => l.map(y => y.id + ' ' + y.s + '-' + y.e).join(', ');
+    const T = l => l.map(y => y.id + ' ' + y.s + '-' + y.e).sort().join(', ');
     const o = [{ id: 'A', s: 600, e: 660 }, { id: 'B', s: 700, e: 760 }, { id: 'C', s: 800, e: 830 }], x = { id: 'x', s: 540, e: 600 };
-    const up = [{ id: 'P', s: 400, e: 460 }, { id: 'Q', s: 480, e: 520 }], y = { id: 'y', s: 600, e: 660 };
-    const same = resizePlan(o, x, 540, 570, [360, 1350]);
+    const nest = [{ id: 'M', s: 720, e: 780 }, { id: 'H', s: 1020, e: 1050 }], arb = { id: 'arb', s: 480, e: 1020 };   // Mittag liegt in Arbeit
     return {
-      fr: dayFrame(today(), dayList(today())),
-      rod: T(resizePlan(o, x, 540, 620, [360, 1350])),
-      wall: T(resizePlan(o, x, 540, 620, [360, 840])),
-      sq: T(resizePlan(o, x, 540, 700, [360, 800])),
-      shorten: same.every((z, i) => z === o[i]),
-      cap: fitResize(o, x, 540, 2000, [360, 800]),
-      top: T(resizePlan(up, y, 500, 660, [360, 1350]).filter(z => z.id === 'P' || z.id === 'Q')),
-      topSq: T(resizePlan(up, y, 375, 660, [360, 1350])),
-      capTop: fitResize(up, y, 0, 660, [360, 1350]),
-      full: movePlan([{ id: 'a', s: 600, e: 610 }, { id: 'b', s: 610, e: 620 }, { id: 'c', s: 620, e: 630 }], 600, 630, [600, 630]),
-      wday: dayFrame('2026-12-12', [])   // Samstag: dieselbe Grenze wie unter der Woche
+      longer: T(overwrite(o, 540, 720, x).out),
+      shorter: T(overwrite(o, 540, 570, x).out),
+      nest: T(overwrite(nest, 480, 1035, arb).out),
+      nestMove: T(overwrite(nest, 510, 1050, arb).out),
+      dup: overwrite(nest, 700, 800).covered.map(y => y.id).join()
     };
   });
-  ok(R.fr[0] === 390 && R.fr[1] === 1350, 'limits 06:30 and 22:30 from the master week', JSON.stringify(R.fr));
-  ok(R.wday[0] === 390 && R.wday[1] === 1350, 'same limits on saturday', JSON.stringify(R.wday));
-  ok(R.rod === 'A 620-680, B 720-780, C 820-850', 'longer: all blocks below move together like a rod', R.rod);
-  ok(R.wall === 'A 620-680, B 720-780, C 810-840', 'at the sleep limit the gap next to the wall is used first', R.wall);
-  ok(R.sq === 'A 700-760, B 760-795, C 795-800', 'then the last block is squeezed to 5 min first, then the one before', R.sq);
-  ok(R.shorten, 'shorter: nobody else moves');
-  ok(R.cap[1] === 785, 'longer only while every pushed block still fits with 5 min', JSON.stringify(R.cap));
-  ok(R.top === 'P 360-420, Q 420-460', 'top edge: blocks above move up, stop at the wake-up limit', R.top);
-  ok(R.topSq === 'P 360-365, Q 365-375', 'top edge to the limit: first block squeezed first, order kept', R.topSq);
-  ok(R.capTop[0] === 370, 'top edge stops at limit + 5 min per block', JSON.stringify(R.capTop));
-  ok(R.full === null, 'no room even squeezed -> null');
+  ok(R.longer === 'B 720-760, C 800-830', 'longer: A replaced, B shortened at its start, C stays', R.longer);
+  ok(R.shorter === 'A 600-660, B 700-760, C 800-830', 'shorter: nobody else changes', R.shorter);
+  ok(R.nest === 'H 1035-1050, M 720-780', 'longer arbeit: mittag inside stays, heimweg shortened', R.nest);
+  ok(R.nestMove === 'M 720-780', 'moved arbeit: mittag inside stays, heimweg replaced', R.nestMove);
+  ok(R.dup === 'M', 'a new block replaces what lies inside it', R.dup);
 
   /* ---------- 2. Aufgaben: Priorität, Markierung, Deadline ---------- */
   await p.click('#tabs [data-t="prod"]'); await W(400);
@@ -123,44 +111,85 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   // Seite der Mitteilungen im Browser: nur die Web-Fassung (Push-Server), die App-Seite prüft tnative
   await p.evaluate(() => { Object.assign(D.set.push, { on: 0, td: 0, dl: 0, day: 0, off: [] }); save(); });
 
-  /* ---------- 5. Einsetzen aus der Auswahl ---------- */
-  await p.evaluate(() => { ui.week = wkStart(today()); render(); }); await W(200);
+  /* ---------- 5. Einsetzen aus der Bibliothek (4.2): ohne Zeit und Tag, jeder Blocker einmal, dann Tag und Uhrzeit wählen ---------- */
+  // Doppelte zum Prüfen: Sport ein zweites Mal in der Master-Woche, „sport“ als eigener Blocker, Sport mit anderem Symbol
+  await p.evaluate(() => {
+    D.slots.push({ id: 'sp2', title: 'Sport', desc: '', start: '09:00', end: '10:00', days: [6], color: 'green', icon: 'barbell', rt: [] });
+    tplAdd(D.tpl, { title: 'sport ', desc: '', color: 'red', icon: 'barbell', dur: 45 });
+    tplAdd(D.tpl, { title: 'Sport', desc: '', color: 'blue', icon: 'football', dur: 60 });
+    tplAdd(D.tpl, { title: 'Lesen', desc: '', color: 'purple', icon: 'book', dur: 30 });
+    tplAdd(D.tpl, { title: 'Lesen', desc: '', color: 'teal', icon: 'book', dur: 40 });
+    D.tpl.forEach((x, i) => { x.at = 1e12 - i; });   // feste Reihenfolge (die Uhr steht im Test)
+    save(); ui.week = wkStart(today()); render();
+  }); await W(200);
   await p.click('[data-a="edStart"]'); await W(400);
   await p.click('#navR [data-a="edAdd"]'); await W(650);
   const pk = await p.locator('.layer:last-of-type').innerText();
-  ok(/Blocker einsetzen/.test(pk) && /Aus der Master-Woche/i.test(pk) && /Neuen Blocker anlegen/.test(pk), 'picker lists master blocks', pk.slice(0, 200));
+  ok(/Blocker einsetzen/.test(pk) && /Aus der Master-Woche/i.test(pk) && /Eigene Blocker/i.test(pk) && /Neuen Blocker anlegen/.test(pk), 'library with both groups', pk.slice(0, 200));
+  ok(!/\d\d:\d\d/.test(pk) && !/\b(Mo|Di|Mi|Do|Fr|Sa|So)\b/.test(pk) && !/\d+ Min/.test(pk) && !/\d+ Std/.test(pk), 'no time, day or length in the library', pk);
+  const rows = await p.evaluate(() => [...document.querySelectorAll('.layer:last-of-type [data-a="pick"]')].map(b => b.dataset.key));
+  ok(rows.filter(k => k === 'sport|barbell').length === 1, 'sport with the same symbol only once (twice in master week + own)', rows.join(' '));
+  ok(rows.includes('sport|football') && rows.filter(k => k === 'lesen|book').length === 1, 'other symbol stays separate, own blocks only once', rows.join(' '));
+  ok(rows.length === new Set(rows).size, 'no duplicates at all', rows.join(' '));
+  const ownKeys = await p.evaluate(() => libItems().own.map(x => x.key).join());
+  ok(!ownKeys.includes('sport|barbell'), 'own block that is in the master week shows only there', ownKeys);
   await p.screenshot({ path: SH + 'a3-picker.png' });
-  await p.click(`.layer:last-of-type [data-a="pick"][data-id="${sport}"]`); await W(500);
-  ok(await p.evaluate(() => !!ED.place && ED.place.dur === 90), 'place mode with 90 min');
-  ok(await p.locator('.edbar.plc').count() === 1, 'place bar shown');
-  await p.evaluate(() => { scroller.scrollTop = (16 * 60 - WK.H0 * 60) * PPM - 250; }); await W(250);
-  const tp = await p.evaluate(k => { const c = [...document.querySelectorAll('.wk-c')].find(c => c.dataset.d === k).getBoundingClientRect(); return { x: c.left + c.width / 2, y: $('.wk-b', page).getBoundingClientRect().top + WK.Y(16 * 60) + 2 }; }, tue);
-  await touch('touchStart', tp.x, tp.y); await W(60); await touch('touchEnd'); await W(600);
+  await p.click(`.layer:last-of-type [data-a="pick"][data-key="sport|barbell"]`); await W(600);
+  const wh = await p.locator('.layer:last-of-type').innerText();
+  ok(/Sport einsetzen/.test(wh) && /Tag/.test(wh) && /Beginn/.test(wh) && /Ende/.test(wh), 'asks for day and time', wh.slice(0, 200));
+  ok(await p.locator('.layer:last-of-type .daypick button').count() === 7, 'all 7 days of the week to choose');
+  ok(await p.evaluate(() => stack.length) === 2, 'library stays open underneath');
+  ok(await p.inputValue('.layer:last-of-type [name=start]') === '17:00' && await p.inputValue('.layer:last-of-type [name=end]') === '18:30', 'master block: its usual time as suggestion', await p.inputValue('.layer:last-of-type [name=start]'));
+  await p.click(`.layer:last-of-type .daypick [data-v="${tue}"]`); await W(300);
+  await p.fill('.layer:last-of-type [name=start]', '16:00'); await W(200);
+  ok(await p.inputValue('.layer:last-of-type [name=end]') === '17:30', 'new start keeps the length', await p.inputValue('.layer:last-of-type [name=end]'));
+  const inf = await p.locator('.layer:last-of-type #iinfo').innerText();
+  ok(/komplett überschrieben: „Heimweg“/.test(inf) && /nichts verschoben/.test(inf), 'live info names the replaced block', inf);
+  await p.screenshot({ path: SH + 'a3b-when.png' });
+  await p.click('.layer:last-of-type [data-a="_right"]'); await W(600);
   const al = await p.locator('.layer.al').innerText().catch(() => '');
-  ok(/„Heimweg“ wird ganz überdeckt/.test(al) && /nur für diesen Tag/.test(al), 'hint when a whole block gets covered', al);
+  ok(/„Heimweg“ wird komplett überschrieben/.test(al) && /nur für diesen Tag/.test(al), 'hint when a whole block gets replaced', al);
   await p.screenshot({ path: SH + 'a4-cover-hint.png' });
-  await p.click('.layer.al button:has-text("Einsetzen")'); await W(600);
-  ok(await occT(tue, heim) === 'skip', 'covered block skipped that day');
+  await p.click('.layer.al button:has-text("Überschreiben")'); await W(800);
+  ok(await occT(tue, heim) === 'skip', 'replaced block skipped that day');
   const tl = await dayT(tue);
-  ok(tl.includes('Sport 16:00-17:30*') && tl.includes('Arbeit 07:30-16:00') && tl.includes('Abendessen 18:45-19:30'), 'inserted block covers, nothing moves', tl.join(' | '));
-  ok(/ersetzt „Heimweg“/.test(await p.locator('#toast').innerText()), 'toast names the replaced block', await p.locator('#toast').innerText());
+  ok(tl.includes('Sport 16:00-17:30*') && tl.includes('Arbeit 07:30-16:00') && tl.includes('Abendessen 18:45-19:30'), 'inserted block replaces, nothing moves', tl.join(' | '));
+  ok(/überschreibt „Heimweg“/.test(await p.locator('#toast').innerText()), 'toast names the replaced block', await p.locator('#toast').innerText());
   ok(await occT(mon, heim) === '16:00-16:30', 'other days untouched');
+  ok(await p.evaluate(() => stack.length) === 0, 'library and question closed');
+  ok(await p.evaluate(k => ED.on && ED.sel && ED.sel.k === k && findOcc(k, ED.sel.id).title === 'Sport', tue), 'inserted block is selected');
+  await p.screenshot({ path: SH + 'a5-inserted.png' });
   // teilweise überdeckt: wird geteilt, keine Rückfrage
-  await p.evaluate(k => applyPlace(k, 12 * 60), thu); await W(600);
+  await p.evaluate(k => applyInsert(libItems().all.get('sport|barbell'), k, 12 * 60, 13 * 60 + 30), thu); await W(600);
   ok(await p.locator('.layer.al').count() === 0, 'no prompt for partial cover');
   const tl2 = (await dayT(thu)).filter(x => x.startsWith('Arbeit') || x.startsWith('Sport'));
   ok(tl2.join(' | ') === 'Arbeit 07:30-12:00 | Sport 12:00-13:30* | Arbeit 13:30-16:00*', 'partly covered block split around it', tl2.join(' | '));
-  ok(/überdeckt 1 Blocker teilweise/.test(await p.locator('#toast').innerText()), 'toast: partly covered', await p.locator('#toast').innerText());
-  await p.click('[data-a="plDone"]').catch(async () => p.evaluate(() => A.plDone())); await W(300);
-  ok(await p.evaluate(() => !ED.place), 'place mode ends');
+  ok(/kürzt 1 Blocker/.test(await p.locator('#toast').innerText()), 'toast: shortened', await p.locator('#toast').innerText());
+  // Eigener Blocker: Vorschlag am Tag des ausgewählten Blockers (Do) an der nächsten freien Stelle, zuletzt benutzt wandert nach oben
+  ok(await p.evaluate(() => libItems().own[0].key) !== 'lesen|book', 'lesen not first yet');
+  await p.click('#navR [data-a="edAdd"]'); await W(650);
+  await p.click(`.layer:last-of-type [data-a="pick"][data-key="lesen|book"]`); await W(600);
+  const ls = await p.inputValue('.layer:last-of-type [name=start]'), le = await p.inputValue('.layer:last-of-type [name=end]');
+  const ldur = await p.evaluate(() => libItems().all.get('lesen|book').dur);
+  ok(ls === '16:30' && tmin2(le) - tmin2(ls) === ldur, 'own block: next free time today, its last length', ls + '-' + le + ' ' + ldur);
+
+  ok(/frei/.test(await p.locator('.layer:last-of-type #iinfo').innerText()), 'info: nothing gets replaced');
+  // Ende vor Beginn: Hinweis, nichts passiert
+  await p.fill('.layer:last-of-type [name=end]', '16:00'); await W(200);
+  await p.click('.layer:last-of-type [data-a="_right"]'); await W(500);
+  ok(await p.evaluate(() => stack.length) === 2 && /Ende muss nach dem Beginn/.test(await p.locator('#toast').innerText()), 'end before start is refused');
+  await p.fill('.layer:last-of-type [name=end]', '17:10'); await W(200);
+  await p.click('.layer:last-of-type [data-a="_right"]'); await W(700);
+
+  ok((await dayT(thu)).includes('Lesen 16:30-17:10*') && await p.evaluate(() => stack.length) === 0, 'own block inserted on thursday (day of the selected block)', (await dayT(thu)).join(' | '));
+  ok(await p.evaluate(() => libItems().own[0].key) === 'lesen|book', 'last used own block first');
   // Abbrechen bei der Rückfrage ändert nichts
   const before = await p.evaluate(() => JSON.stringify(D.ov));
-  await p.evaluate(() => { ED.place = { p: { title: 'Kurz', desc: '', color: 'blue', icon: 'star' }, src: null, tpl: null, dur: 30, dur0: 30 }; });
-  p.evaluate(k => applyPlace(k, 16 * 60), mon); await W(600);
+  const res = p.evaluate(k => applyInsert({ key: 'kurz|star', title: 'Kurz', desc: '', color: 'blue', icon: 'star', dur: 30, slots: [], tpl: null }, k, 16 * 60, 16 * 60 + 30), mon); await W(600);
   await p.click('.layer.al button:has-text("Abbrechen")'); await W(400);
-  ok(await p.evaluate(() => JSON.stringify(D.ov)) === before, 'cancel keeps the day as it was');
-  await p.evaluate(() => A.plDone()); await W(200);
+  ok(await res === false && await p.evaluate(() => JSON.stringify(D.ov)) === before, 'cancel keeps the day as it was');
   await p.click('[data-a="edDone"]'); await W(400);
+  await p.evaluate(() => { D.slots = D.slots.filter(s => s.id !== 'sp2'); D.tpl = []; save(); });
 
   /* ---------- 6. Heute: gelöschte Blocker ohne Lücke und ohne Strich ---------- */
   await p.evaluate(([k, id]) => { ensureOs(k, id).skip = 1; save(); }, [mon, sport]);

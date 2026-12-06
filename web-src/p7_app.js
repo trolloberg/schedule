@@ -392,7 +392,6 @@ document.addEventListener('keydown', e => {
     if (fn) safe('enter ' + e.target.dataset.enter, () => fn(e.target, e));
   } else if (e.key === 'Escape'){
     if (stack.length) stack[stack.length - 1].cancel();
-    else if (ED.on && ED.place) A.plDone();
     else if (ED.on) edExit();
   }
 });

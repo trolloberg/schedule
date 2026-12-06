@@ -1,4 +1,4 @@
-# Schedule 4.1 – Überblick für Entwickler
+# Schedule 4.2 – Überblick für Entwickler
 
 Schedule ist eine private Stundenplan-App fürs iPhone: eine feste **Master-Woche** aus wiederkehrenden Blöcken („Blocker“),
 dazu Abweichungen pro Tag, To-Dos und eine kleine Statistik. Die App ist nicht im App Store, sie wird per Sideloading
@@ -9,13 +9,13 @@ aufs eigene iPhone geladen. Sie braucht kein Internet, hat keinen Server und kei
 
 | | |
 |---|---|
-| Version | 4.1.0 (Build 2), Datenformat `DATA_V = 6` |
+| Version | 4.2.0 (Build 3), Datenformat `DATA_V = 6` (unverändert seit 4.1) |
 | Plattform | iOS 17 oder neuer, nur iPhone, nur Hochformat |
 | Kennung | `io.github.trolloberg.schedule`, Widget `io.github.trolloberg.schedule.widget`, App-Gruppe `group.io.github.trolloberg.schedule` |
 | Sprachen | Swift (UIKit, SwiftUI und WidgetKit für die Widgets, Swift-5-Sprachmodus) und HTML/CSS/JavaScript ohne Framework |
 | Abhängigkeiten | keine (kein CocoaPods, kein SPM, kein npm in der App) |
 | Gebaut mit | Xcode 26.6, iOS-SDK 26.5, Swift 6.3 auf GitHub Actions (`macos-latest`) |
-| Tests | 1035 automatische Prüfungen der Oberfläche (Playwright) und 15 Starts im Simulator |
+| Tests | 1061 automatische Prüfungen der Oberfläche (Playwright) und 15 Starts im Simulator |
 
 ## Wo anfangen?
 
@@ -198,16 +198,20 @@ Grundidee: Die Master-Woche wird beim Bearbeiten einer konkreten Woche **nie** v
 `occ(datum)` setzt daraus die Termine eines Tages zusammen (mit Zwischenspeicher `OCC`, der bei jedem `save()` geleert wird).
 `migrate()` hebt alte Stände an (4.0 → 4.1: `dueT` und `flag` für To-Dos, neue Felder in `push`, `tpl` aus den bisherigen einmaligen Blockern).
 
-### Regeln der Wochenbearbeitung (4.1, `web-src/p5_edit.js`)
+### Regeln der Wochenbearbeitung (4.2, `web-src/p5_edit.js`)
 
-- **Grenzen des Tages** (`dayFrame`): frühester Beginn und spätestes Ende der ganzen Master-Woche („Aufsteh-“ und „Schlafgrenze“), erweitert um die Blocker des Tages selbst.
-- **Kürzen** ändert nur den Blocker, die Zeit wird frei. **Löschen** lässt die Zeit ebenfalls frei, nichts rückt nach.
-- **Verlängern** (`resizePlan`) schiebt alle Blocker dahinter (oder davor) gemeinsam wie eine Stange. An der Grenze verschwinden zuerst die Lücken an der Wand,
-  danach wird gestaucht: zuerst der letzte (oder erste) Blocker des Tages bis auf 5 Minuten, dann der nächste (`packDown`/`packUp`, `MINP = 5`).
-  `fitResize` begrenzt das Ziehen, sodass jeder geschobene Blocker mindestens 5 Minuten behält.
-- **Verschieben** (`movePlan`): Die anderen weichen aus (`pushAside`) und stauen sich an den Grenzen genauso. Hineinlegen in einen anderen Blocker gibt es nicht mehr.
-- **Einsetzen** (`insertPicker`, `applyPlace`): eigene Blocker (`tpl`) oder Blocker der Master-Woche auswählen, dann Tag und Uhrzeit antippen.
-  Der neue Blocker überdeckt (`carve`): Teilweise überdeckte werden gekürzt oder geteilt, ganz überdeckte fallen an dem Tag aus, vorher kommt eine Rückfrage.
+Seit 4.2 wird nichts mehr geschoben oder gestaucht. Ein bearbeiteter Blocker **überschreibt**, was an seiner neuen Stelle liegt (`overwrite`, darunter `carve`):
+teilweise überdeckte Blocker werden gekürzt (oder um ihn herum geteilt), ganz überdeckte fallen an diesem Tag aus. Reste unter 5 Minuten (`MINP`) zählen als ganz überdeckt.
+
+- **Verschieben** (`placeMove`) und **Duplizieren**: überschreibt am Ziel. Am alten Platz bleibt die Zeit frei. Keine Rückfrage, die Meldung nennt, wer überschrieben oder gekürzt wurde.
+- **Verlängern** (`applyResize`): überschreibt die Nachbarn bis zur neuen Uhrzeit. **Kürzen** und **Löschen** lassen die Zeit frei, nichts rückt nach.
+- Was sich schon vorher mit dem bearbeiteten Blocker überlappte (zum Beispiel Mittag in Arbeit), bleibt beim Verschieben am selben Tag und beim Verlängern unberührt (`x0` in `overwrite`).
+- Grenze ist nur noch der sichtbare Tag (`WK.H0`/`WK.H1`, höchstens 23:59). Die Aufsteh- und Schlafgrenze aus 4.1 (`dayFrame`) gibt es nicht mehr.
+- Vorschau beim Ziehen (`showPlan` mit `carveOne`): Gekürzte Blocker werden live gekürzt gezeichnet (`.part`), ganz überschriebene blass (`.cov`).
+- **Einsetzen** über **+** (`insertPicker`): Die Bibliothek zeigt Blocker ohne Zeit und Tag. Gleicher Name (ohne Groß/klein) mit gleichem Symbol steht nur einmal da (`libItems`, `libKey`),
+  ein eigener Blocker (`tpl`), der auch in der Master-Woche steht, nur dort. Nach dem Antippen fragt `insertWhen` nach Tag (Woche) und Beginn/Ende,
+  mit Vorschlag (`insertGuess`: Master-Blocker zu seiner gewohnten Zeit, eigener an der nächsten freien Stelle) und Live-Hinweis, was überschrieben wird.
+  `applyInsert` fragt nach, wenn ein Blocker komplett überschrieben würde, und setzt dann ein. Die Kopie eines Master-Blockers gehört zu ihm (`src`, zeigt seine wiederkehrenden To-Dos).
 
 ## Die Oberfläche (`web-src/`)
 
@@ -224,7 +228,7 @@ in fester Reihenfolge aneinander, setzt die Symbole ein und schreibt `Schedule/w
 | `p3_ui.js` | 285 | UI-Grundlagen: Tabs, Blätter (Sheets), Menüs, Hinweise mit Rückgängig, Zeichnen (`render`, `softRender`, `morph`), Selbstheilung (`heal`), Fehlerprotokoll |
 | `p4_views.js` | 472 | Ansichten: Heute (Vollbild mit Countdown-Ring, ganzer Tag nur über den Knopf, keine Lücken gelöschter Blocker), Woche (Raster mit Deadline-Markierungen), Einstellungen, Mitteilungen mit Tönen |
 | `p4b_prod.js` | 135 | Tab „Productivity“: erledigte To-Dos pro Woche, „Am wichtigsten“, Deadlines mit Restzeit, offene To-Dos mit Priorität und Markierung, Zuordnen zu Blockern |
-| `p5_edit.js` | 656 | Bearbeiten-Modus der Woche: lange drücken, ziehen, Länge ändern (Stange, Stauchen an der Grenze), duplizieren, teilen, löschen, Einsetzen über **+**, Rückgängig/Wiederholen |
+| `p5_edit.js` | 625 | Bearbeiten-Modus der Woche: lange drücken, ziehen, Länge ändern (überschreiben statt schieben), duplizieren, teilen, löschen, Einsetzen über **+** mit Tag und Uhrzeit, Rückgängig/Wiederholen |
 | `p6_sheets.js` | 381 | Blätter: Details eines Blockers, Blocker-Editor, Ausfallen lassen, To-Do-Blatt, Auswahllisten |
 | `p7_app.js` | 575 | Mitteilungen (Web-Push im Browser, lokale Mitteilungen in der App, fünf Arten mit eigenen Tönen), Widget-Daten, Ablauf-Hinweis, Einführung, Backup, Beispieldaten, Wischen zwischen Wochen, Uhr-Takt, Rückkehr aus dem Hintergrund, Start |
 | `icons.js` | 3 | Symbole (Ionicons 7.4.0, MIT-Lizenz) als SVG-Pfade |
@@ -272,18 +276,18 @@ for f in sw.js manifest.webmanifest icon-192.png icon-512.png; do git show origi
 node web-src/tests/tnative.js                    # gibt am Ende "pass N fail M" aus
 ```
 
-So nachgeprüft am 05.12.2026 (4.1.0): alle 1035 Prüfungen grün.
+So nachgeprüft am 07.12.2026 (4.2.0): alle 1061 Prüfungen grün.
 `tstab` läuft länger als sechs Minuten. `tmigrate.js` braucht die alte Web-App 3.3.0 (Adresse über die Umgebungsvariable `OLD`,
 sonst `http://localhost:8099/repos/schedule/index.html`). Die Backups, die `tfull.js` lädt, liegen im Repo unter `web-src/tests/fixtures/`.
 
 | Test | Prüfungen | Thema |
 |---|---:|---|
-| `t41.js` | 54 | Neu in 4.1: Wochenregeln (Stange, Stauchen an der Grenze), Einsetzen, Heute ohne Lücken, Aufgaben mit Priorität und Deadline, Mitteilungen, Widget-Daten, Umzug v5 → v6 |
+| `t41.js` | 64 | Neu in 4.1/4.2: Wochenregeln (überschreiben), Einsetzen aus der Bibliothek mit Tag und Uhrzeit, Heute ohne Lücken, Aufgaben mit Priorität und Deadline, Mitteilungen, Widget-Daten, Umzug v5 → v6 |
 | `tnative.js` | 115 | Zusammenspiel mit der App (Brücke nachgestellt): Datenkopie, Mitteilungen, Backup, Statusleiste, Ränder |
 | `tmigrate.js` | 49 | Umzug: Backup aus der Web-App 3.3.0 laden |
 | `tfull.js` | 127 | Gesamtablauf der Oberfläche, Backups aus v1 und v2 |
-| `t33.js`, `t32.js` | 88, 47 | Funktionen aus 3.3 und 3.2 |
-| `tedit.js`, `tmove.js` | 63, 59 | Bearbeiten-Modus und Verschieben in der Woche |
+| `t33.js`, `t32.js` | 89, 47 | Funktionen aus 3.3 und 3.2 |
+| `tedit.js`, `tmove.js` | 68, 69 | Bearbeiten-Modus und Verschieben in der Woche (überschreiben statt schieben) |
 | `tstab.js` | 431 | Stabilität mit Zufallsschritten |
 | `tboot.js` | 2 | Start ohne Fehler |
 
@@ -342,7 +346,7 @@ Der Schema-Handler lässt keine Pfade außerhalb von `www` zu.
 | `web-src/p5_edit.js` | 656 | Bearbeiten-Modus |
 | `web-src/p6_sheets.js` | 381 | Blätter |
 | `web-src/p7_app.js` | 575 | Mitteilungen, Widgets, Backup, Start |
-| `web-src/tests/*.js` | 2239 | 10 Testdateien, 1035 Prüfungen |
+| `web-src/tests/*.js` | 2288 | 10 Testdateien, 1061 Prüfungen |
 | `web-src/tests/fixtures/` | | Backups der Versionen 1 und 2 für `tfull.js` |
 | `ci/simtest.sh` | 147 | Prüfung im Simulator |
 | `ci/wachhund.sh` | 42 | Zeitgrenze für die Prüfung |
@@ -356,7 +360,7 @@ Zusammen: rund **1 900 Zeilen Swift** (davon 650 für die Widgets) und **3 650 Z
 
 | Zweig | Inhalt |
 |---|---|
-| `ios-app` | iPhone-App 4.1 (dieser Code) |
+| `ios-app` | iPhone-App 4.2 (dieser Code) |
 | `ios-build` | nur Bau-Ergebnisse (App-Datei, Bildschirmfotos, Protokolle), wird bei jedem Bau neu geschrieben |
 | `gh-pages` | Web-App 3.3.0 unter https://trolloberg.github.io/schedule/ (Standard-Zweig, nur noch für den Umzug der Daten) |
 

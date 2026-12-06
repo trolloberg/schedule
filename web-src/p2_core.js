@@ -1,4 +1,4 @@
-const APP = 'Schedule', APP_VERSION = '4.1.0';
+const APP = 'Schedule', APP_VERSION = '4.2.0';
 const KEY = 'sp.data.v1', DATA_V = 6;   // Speicher-Schlüssel bleibt, damit alte Daten gefunden werden
 /*@@ICONS@@*/
 IC.redo = `<g transform="matrix(-1 0 0 1 512 0)">${IC.undo}</g>`;   // Wiederholen = gespiegeltes Rückgängig

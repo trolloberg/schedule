@@ -1,6 +1,6 @@
 # Schedule als echte iPhone-App installieren
 
-Stand: 05.12.2026 (Version 4.1)
+Stand: 07.12.2026 (Version 4.2)
 
 ## Kurz erklärt
 
@@ -18,6 +18,15 @@ Beim ersten Mal dauert das etwa 30 Minuten.
 Eines musst du vorher wissen: Die App kommt nicht aus dem App Store. Mit einer kostenlosen Apple-ID lässt Apple solche Apps nur 7 Tage laufen. Danach wird die App erneuert. Das dauert zwei Minuten, und deine Daten bleiben erhalten. Wie das geht, steht im Abschnitt „Alle 7 Tage: App erneuern“.
 
 Die Anleitung ist für einen Windows-PC geschrieben. Mit einem Mac geht es fast genauso, siehe „Alternative Wege“ ganz unten.
+
+## Update auf Version 4.2
+
+Schedule 4.1 ist schon auf deinem iPhone? Dann geht das Update genauso wie unten bei 4.1 beschrieben: Backup sichern, die neue `Schedule.ipa` (4.2) mit Sideloadly **über** die alte App installieren, dieselbe Apple-ID nehmen, die alte App **nicht** löschen. Unter Einstellungen › Über Schedule steht danach 4.2.0.
+
+Neu in 4.2:
+
+- **Woche bearbeiten:** Ziehst, verlängerst oder kürzt du einen Blocker, wird kein anderer mehr verschoben. Der bearbeitete Blocker überschreibt einfach, was an seiner neuen Stelle liegt: Teilweise überdeckte Blocker werden gekürzt, komplett überdeckte fallen an diesem Tag weg. Kürzen und Löschen lassen die Zeit frei, nichts rückt nach.
+- **Blocker einsetzen über +:** Die Bibliothek zeigt keine Zeiten und Tage mehr, und jeder Blocker (gleicher Name, gleiches Symbol) steht nur einmal da. Tippst du einen an, fragt Schedule nach Tag und Uhrzeit. Würde dabei ein Blocker komplett überschrieben, kommt vorher ein Hinweis.
 
 ## Update auf Version 4.1
 
@@ -299,10 +308,10 @@ Mit dem [Apple Developer Program](https://developer.apple.com/programs/) für 99
 
 Schedule ist eine echte iPhone-App. Den Rahmen der App habe ich in Swift geschrieben, der Sprache von Apple für Apps. Die Oberfläche ist dieselbe wie in der Web-App. Sie steckt jetzt fest in der App und läuft ohne Internet. Deshalb sieht alles aus wie gewohnt.
 
-**Geprüft habe ich (Version 4.1, 05.12.2026):**
+**Geprüft habe ich (Version 4.2, 07.12.2026):**
 
 - alle Funktionen der Oberfläche mit 1035 automatischen Prüfungen, alle ohne Fehler, davon 54 nur für die Neuerungen in 4.1
-- die neuen Regeln der Woche: Löschen und Kürzen lassen Platz frei, Verlängern schiebt wie eine Stange, an der Grenze wird der Reihe nach auf 5 Minuten gestaucht, kein Hineinlegen mehr, Einsetzen über **+**
+- die Regeln der Woche ab 4.2: Ziehen und Verlängern überschreiben, was dort liegt, und verschieben nichts, Kürzen und Löschen lassen die Zeit frei, Einsetzen über **+** mit Abfrage nach Tag und Uhrzeit und Hinweis, wenn ein Blocker komplett überschrieben wird
 - den Umzug: Deine Daten aus 4.0 und Backups aus der alten Web-App 3.3.0 laden vollständig in 4.1
 - die fertige App im Simulator eines iPhone 17 Pro mit iOS 26.5: Start, Heute, Woche, Einsetzen, Productivity mit Deadlines, alle Einstellungen der Mitteilungen samt Tönen, Dunkelmodus
 - im Simulator außerdem: beide Widgets, die App-Gruppe der Widgets, Daten nach einem Neustart, die geplanten Erinnerungen, die Sicherung vor dem Löschen, das Symbol auf dem Home-Bildschirm, die Dateiauswahl, das Teilen-Menü, die Tastatur und den Ordner Sicherungen in der Dateien-App

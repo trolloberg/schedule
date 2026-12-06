@@ -42,83 +42,83 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   ok(await p.locator('.wk.editing .blk.sel .hdl.bot').count() === 1, 'handles shown');
   ok(await p.locator('.layer').count() === 0, 'no sheet opened by long press');
   await p.screenshot({ path: '/tmp/claude-0/shots33/e1-edit.png' });
-  // 2) 4.1: extend Heimweg bottom by 60 min -> all blocks below move together like a rod (gaps kept, same length).
-  //    Abendroutine would cross the sleep limit (22:30 = latest end in the master week) and stops there (its gap absorbs it).
+  // 2) 4.2: extend Heimweg bottom by 60 min -> it overwrites the start of Sport (17:00 -> 17:30). Nothing gets pushed.
   let hb = await hdlB();
   await drag(hb.x, hb.y, hb.x, hb.y + 60);
   ok(await occT(mon, heim) === '16:00-17:30', 'heimweg extended to 17:30', await occT(mon, heim));
-  ok(await occT(mon, sport) === '18:00-19:30', 'sport pushed by 60, gap before it kept', await occT(mon, sport));
-  ok(await occT(mon, essen) === '19:45-20:30', 'abendessen pushed by 60', await occT(mon, essen));
-  ok(await occT(mon, side) === '20:30-22:00', 'side hustle pushed by 60', await occT(mon, side));
-  ok(await occT(mon, abend) === '22:00-22:30', 'abendroutine stays at the sleep limit', await occT(mon, abend));
+  ok(await occT(mon, sport) === '17:30-18:30', 'sport shortened at its start, not pushed', await occT(mon, sport));
+  ok(await occT(mon, essen) === '18:45-19:30', 'abendessen stays', await occT(mon, essen));
+  ok(await occT(mon, side) === '19:30-21:00', 'side hustle stays', await occT(mon, side));
+  ok(await occT(mon, abend) === '22:00-22:30', 'abendroutine stays', await occT(mon, abend));
   ok(await p.locator('.layer.al').count() === 0, 'no prompt');
+  ok(/kürzt 1 Blocker/.test(await p.evaluate(() => $('#toast').innerText)), 'toast: one block shortened', await p.evaluate(() => $('#toast').innerText));
   await p.screenshot({ path: '/tmp/claude-0/shots33/e2-extend.png' });
-  // 3) extend again by 60 with live preview: neighbours move while dragging
+  // 3) extend again by 90 with live preview: Sport is overwritten completely, Abendessen is shortened at its start
   hb = await hdlB();
   await touch('touchStart', hb.x, hb.y); await W(30);
-  for (let i = 1; i <= 12; i++){ await touch('touchMove', hb.x, hb.y + 60 * i / 12); await W(16); }
+  for (let i = 1; i <= 12; i++){ await touch('touchMove', hb.x, hb.y + 90 * i / 12); await W(16); }
   await W(100);
-  const prevTop = await p.evaluate(([k, id]) => parseFloat(blockEl(k, id).style.top), [mon, sport]);
-  ok(Math.abs(prevTop - await p.evaluate(() => WK.Y(18 * 60 + 30))) < 2, 'preview: sport already at 18:30', prevTop);
-  ok(await p.locator('.blk.sq').count() === 1, 'preview: one block shown squeezed (abendroutine)', await p.locator('.blk.sq').count());
-  ok(await p.locator('.blk.covered').count() === 0, 'preview: nothing covered');
+  const prevTop = await p.evaluate(([k, id]) => parseFloat(blockEl(k, id).style.top), [mon, essen]);
+  ok(Math.abs(prevTop - await p.evaluate(() => WK.Y(19 * 60))) < 2, 'preview: abendessen shown from 19:00', prevTop);
+  ok(await p.evaluate(([k, id]) => blockEl(k, id).classList.contains('cov'), [mon, sport]), 'preview: sport shown as replaced');
+  ok(await p.locator('.blk.cov').count() === 1 && await p.locator('.blk.part').count() === 1, 'preview: one replaced, one shortened');
+  ok(await p.locator('.blk.sq').count() === 0, 'preview: nothing squeezed');
   await p.screenshot({ path: '/tmp/claude-0/shots33/e3-preview.png' });
   await touch('touchEnd'); await W(500);
-  ok(await p.locator('.layer.al').count() === 0, 'no prompt when pushing a whole chain');
-  // No room left before 22:30: the gaps are used up, then the last block of the day is squeezed first (30 -> 15 min)
-  ok(await occT(mon, heim) === '16:00-18:30', 'heimweg to 18:30', await occT(mon, heim));
-  ok(await occT(mon, sport) === '18:30-20:00', 'sport shifted after heimweg', await occT(mon, sport));
-  ok(await occT(mon, essen) === '20:00-20:45', 'abendessen shifted', await occT(mon, essen));
-  ok(await occT(mon, side) === '20:45-22:15', 'side shifted', await occT(mon, side));
-  ok(await occT(mon, abend) === '22:15-22:30', 'abendroutine squeezed at the sleep limit', await occT(mon, abend));
+  ok(await p.locator('.layer.al').count() === 0, 'no prompt when overwriting while dragging');
+  ok(await occT(mon, heim) === '16:00-19:00', 'heimweg to 19:00', await occT(mon, heim));
+  ok(await occT(mon, sport) === 'skip', 'sport replaced on monday', await occT(mon, sport));
+  ok(await occT(mon, essen) === '19:00-19:30', 'abendessen shortened', await occT(mon, essen));
+  ok(await occT(mon, side) === '19:30-21:00', 'side stays', await occT(mon, side));
+  ok(await occT(mon, abend) === '22:00-22:30', 'abendroutine stays', await occT(mon, abend));
+  ok(/überschreibt „Sport“, kürzt 1 Blocker/.test(await p.evaluate(() => $('#toast').innerText)), 'toast names the replaced block', await p.evaluate(() => $('#toast').innerText));
   ok(await occT(tue, heim) === '16:00-16:30', 'tuesday untouched', await occT(tue, heim));
   const d1 = await D();
   ok(d1.slots.find(s => s.id === heim).end === '16:30', 'master untouched');
   ok(await p.locator('#toast [data-a="_undo"]').count() === 0, 'no toast undo in edit mode');
   await p.click('[data-a="edUndo"]'); await W(400);
   ok(await occT(mon, heim) === '16:00-17:30', 'undo restored', await occT(mon, heim));
-  ok(await occT(mon, sport) === '18:00-19:30', 'undo restored sport', await occT(mon, sport));
-  ok(await occT(mon, abend) === '22:00-22:30', 'undo restored abendroutine length', await occT(mon, abend));
+  ok(await occT(mon, sport) === '17:30-18:30', 'undo restored sport', await occT(mon, sport));
+  ok(await occT(mon, essen) === '18:45-19:30', 'undo restored abendessen', await occT(mon, essen));
   await p.click('[data-a="edRedo"]'); await W(400);
-  ok(await occT(mon, heim) === '16:00-18:30', 'redo again', await occT(mon, heim));
+  ok(await occT(mon, heim) === '16:00-19:00', 'redo again', await occT(mon, heim));
   await p.click('[data-a="edUndo"]'); await W(400);
   ok(await occT(mon, heim) === '16:00-17:30', 'undo once more', await occT(mon, heim));
-  // 3b) 4.1: shorten Heimweg back by 60 -> only Heimweg changes, the others stay where they are (the time becomes free)
+  // 3b) shorten Heimweg back by 60 -> only Heimweg changes, the others stay fixed and do not move up (the time becomes free)
   hb = await hdlB();
   await drag(hb.x, hb.y, hb.x, hb.y - 60);
   ok(await occT(mon, heim) === '16:00-16:30', 'heimweg shortened', await occT(mon, heim));
-  ok(await occT(mon, sport) === '18:00-19:30', 'sport stays (no pulling)', await occT(mon, sport));
-  ok(await occT(mon, essen) === '19:45-20:30', 'abendessen stays', await occT(mon, essen));
-  ok(await occT(mon, side) === '20:30-22:00', 'side stays', await occT(mon, side));
+  ok(await occT(mon, sport) === '17:30-18:30', 'sport stays (no pulling)', await occT(mon, sport));
+  ok(await occT(mon, essen) === '18:45-19:30', 'abendessen stays', await occT(mon, essen));
+  ok(await occT(mon, side) === '19:30-21:00', 'side stays', await occT(mon, side));
   ok(await occT(mon, abend) === '22:00-22:30', 'abendroutine stays', await occT(mon, abend));
-  // 3c) top edge: extend Sport upwards by 30 -> all blocks above move up together; Morgenroutine is at the wake-up limit (06:30)
-  //     and stays there, the gap after it absorbs the push
+  // 3c) top edge: extend Sport upwards by 120 -> it overwrites Heimweg completely and the end of Arbeit. Nothing moves up.
   await p.evaluate(([k, id]) => { ED.sel = { k, id }; render(); }, [mon, sport]); await W(200);
   // grab the grip itself (upper part of the handle), away from the delete button at the corner
   const ht = await p.evaluate(() => { const r = document.querySelector('.blk.sel .hdl.top').getBoundingClientRect(); return { x: r.left + r.width / 2 + 8, y: r.top + 8 }; });
-  await drag(ht.x, ht.y, ht.x, ht.y - 30);
-  ok(await occT(mon, sport) === '17:30-19:30', 'sport starts 17:30', await occT(mon, sport));
-  ok(await occT(mon, heim) === '15:30-16:00', 'heimweg pushed earlier by 30', await occT(mon, heim));
-  ok(await occT(mon, arbeit) === '07:00-15:30', 'arbeit pushed earlier by 30', await occT(mon, arbeit));
-  ok(await occT(mon, await sid('Morgenroutine')) === '06:30-07:00', 'morning routine stays at the wake-up limit', await occT(mon, await sid('Morgenroutine')));
+  await drag(ht.x, ht.y, ht.x, ht.y - 120);
+  ok(await occT(mon, sport) === '15:30-18:30', 'sport starts 15:30', await occT(mon, sport));
+  ok(await occT(mon, heim) === 'skip', 'heimweg replaced', await occT(mon, heim));
+  ok(await occT(mon, arbeit) === '07:30-15:30', 'arbeit shortened at its end, start unchanged', await occT(mon, arbeit));
+  ok(await occT(mon, await sid('Morgenroutine')) === '06:30-07:00', 'morning routine untouched', await occT(mon, await sid('Morgenroutine')));
   await p.click('[data-a="edUndo"]'); await W(400);
-  ok(await occT(mon, sport) === '18:00-19:30', 'undo top edge', await occT(mon, sport));
+  ok(await occT(mon, sport) === '17:30-18:30', 'undo top edge', await occT(mon, sport));
   ok(await occT(mon, arbeit) === '07:30-16:00', 'undo restored arbeit', await occT(mon, arbeit));
-  // 3d) dragging all the way down: every block below stays, in order, squeezed to 5 min at the sleep limit
-  const cap = await p.evaluate(([k, id]) => { const l = dayList(k), x = l.find(y => y.id === id), o = l.filter(y => y.id !== id), fr = dayFrame(k, l); const r = fitResize(o, x, x.s, x.e + 600, fr); const pl = resizePlan(o, x, r[0], r[1], fr); return { fr, ne: r[1], below: pl.filter(y => y.s >= x.e).sort((a, b) => a.s - b.s).map(y => fmtT(y.s) + '-' + fmtT(y.e)) }; }, [mon, heim]);
-  ok(cap.fr[0] === 6 * 60 + 30 && cap.fr[1] === 22 * 60 + 30, 'limits = wake-up 06:30 and sleep 22:30 from the master week', JSON.stringify(cap.fr));
-  ok(cap.ne === 22 * 60 + 10 && cap.below.join(' ') === '22:10-22:15 22:15-22:20 22:20-22:25 22:25-22:30', 'all 4 blocks kept, 5 min each, in order at the limit', JSON.stringify(cap));
-  // 4) 4.1: delete Sport (18:00-19:30) on Monday -> the time stays free, nothing moves up
+  ok(await occT(mon, heim) === '16:00-16:30', 'undo restored heimweg', await occT(mon, heim));
+  // 3d) the only limit is the shown day: everything after Heimweg up to 23:00 gets overwritten, nobody is squeezed
+  const cap = await p.evaluate(([k, id]) => { const before = HIST.past.length; applyResize(k, id, 16 * 60, Math.min(WK.H1 * 60, DAY_END)); const l = occ(k).map(o => o.title + ' ' + (o.skipped ? 'skip' : o.start + '-' + o.end)); histGo(true); return { H1: WK.H1, l, steps: HIST.past.length - before }; }, [mon, heim]);
+  ok(cap.H1 === 23 && cap.l.includes('Heimweg 16:00-23:00') && ['Sport', 'Abendessen', 'Side-Hustle', 'Abendroutine'].every(t => cap.l.includes(t + ' skip')), 'longest: up to the end of the shown day, the rest is replaced', JSON.stringify(cap));
+  ok(await occT(mon, heim) === '16:00-16:30' && await occT(mon, abend) === '22:00-22:30', 'undo after the longest stretch');
+  // 4) delete Sport (17:30-18:30) on Monday -> the time stays free, nothing moves up
   await p.evaluate(([k, id]) => { ED.sel = { k, id }; render(); }, [mon, sport]); await W(200);
   await p.click(`.blk.sel .edel`); await W(500);
   ok(await occT(mon, sport) === 'skip', 'sport skipped on monday', await occT(mon, sport));
-  ok(await occT(mon, essen) === '19:45-20:30', 'abendessen stays', await occT(mon, essen));
-  ok(await occT(mon, side) === '20:30-22:00', 'side hustle stays', await occT(mon, side));
+  ok(await occT(mon, essen) === '18:45-19:30', 'abendessen stays', await occT(mon, essen));
+  ok(await occT(mon, side) === '19:30-21:00', 'side hustle stays', await occT(mon, side));
   ok(await occT(mon, abend) === '22:00-22:30', 'abendroutine stays', await occT(mon, abend));
   ok(/die Zeit bleibt frei/.test(await p.evaluate(() => $('#toast').innerText)), 'toast: time stays free', await p.evaluate(() => $('#toast').innerText));
-  // 5) move Side-Hustle on Monday to Tuesday 19:30 -> Lernen and the rest make room (no prompt, nothing trimmed)
+  // 5) move Side-Hustle on Monday to Tuesday 19:30 -> it replaces Lernen there (no prompt, nobody moves)
   await p.evaluate(([k, id]) => { ED.sel = { k, id }; render(); }, [mon, side]); await W(200);
-  // Side-Hustle stays at 20:30 now (nothing moves up), so scroll it above the edit bar first
   await p.evaluate(([k, id]) => { scroller.scrollTop += blockEl(k, id).getBoundingClientRect().top - 330; }, [mon, side]); await W(250);
   r = await rect(mon, side);
   const tr = await p.evaluate(k => { const c = [...document.querySelectorAll('.wk-c')].find(c => c.dataset.d === k).getBoundingClientRect(); return c.left + c.width / 2; }, tue);
@@ -126,14 +126,14 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const rl = await rect(tue, lern);
   await drag(r.x, r.y, tr, rl.top + (r.y - r.top));
   ok(await p.locator('.layer.al').count() === 0, 'no prompt when dropping onto Lernen');
-  // Lernen moves to 21:00; at the sleep limit Abendroutine is squeezed first (to 5 min), then Lernen by the rest
-  ok(await occT(tue, lern) === '21:00-22:25', 'lernen pushed later, squeezed by 5 at the limit', await occT(tue, lern));
-  ok(await occT(tue, abend) === '22:25-22:30', 'abendroutine squeezed to 5 min at the limit', await occT(tue, abend));
+  ok(await occT(tue, lern) === 'skip', 'lernen replaced on tuesday', await occT(tue, lern));
+  ok(await occT(tue, abend) === '22:00-22:30', 'abendroutine untouched', await occT(tue, abend));
   ok(await occT(tue, essen) === '18:45-19:30', 'abendessen untouched', await occT(tue, essen));
   ok(await occT(mon, side) === 'skip', 'side hustle gone from monday', await occT(mon, side));
   ok(await p.evaluate(([k, id]) => !blockEl(k, id) && !document.querySelector('.blk.skip'), [mon, side]), 'no leftover of side hustle on monday');
   const tueList = await p.evaluate(k => occ(k).filter(o => !o.skipped).map(o => o.title + ' ' + o.start + '-' + o.end + (o.extra ? '*' : '')), tue);
   ok(tueList.includes('Side-Hustle 19:30-21:00*'), 'side hustle on tuesday as extra', tueList.join(' | '));
+  ok(/überschreibt „Lernen“/.test(await p.evaluate(() => $('#toast').innerText)), 'toast names lernen', await p.evaluate(() => $('#toast').innerText));
   // 6) duplicate Sport from Wednesday to Tuesday 17:00 via menu
   await p.evaluate(([k, id]) => { ED.sel = { k, id }; render(); }, [wed, sport]); await W(200);
   r = await rect(wed, sport);

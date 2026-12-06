@@ -89,13 +89,13 @@ const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !A
         if (window.__nativeNotify) window.__nativeNotify({ rid: m.rid, status: window.__perm, granted: window.__perm === 'authorized', n, until: n ? m.plan[n - 1].t : 0 });
       }, 40);
     } } } };
-    window.__nativeBoot = { env: null, info: { version: '4.1.0', build: '2', lang: 'de', ios: '26.5', safe: { t: 62, b: 34 } } };
+    window.__nativeBoot = { env: null, info: { version: '4.2.0', build: '3', lang: 'de', ios: '26.5', safe: { t: 62, b: 34 } } };
   });
   const p = await c2.newPage(); p.setDefaultTimeout(5000); watch(p, 'neu');
   const W = ms => p.waitForTimeout(ms);
   const msgs = t => p.evaluate(t => window.__msgs.filter(m => m.t === t), t);
   await p.goto(NEW); await W(600);
-  ok(await p.evaluate(() => NATIVE === true && APP_VERSION === '4.1.0'), 'neue App ist 4.1.0 in der iPhone-Hülle');
+  ok(await p.evaluate(() => NATIVE === true && APP_VERSION === '4.2.0'), 'neue App ist 4.2.0 in der iPhone-Hülle');
   ok(await p.evaluate(() => today()) === made.k, 'beide Apps sehen denselben Tag', made.k);
   ok(await p.locator('.tut').count() === 1, 'neue App startet mit der Einführung');
   // Weg aus der Anleitung: Überspringen, Einstellungen, Backup laden, Datei wählen, Laden

@@ -1,4 +1,4 @@
-// Tests für 3.1/4.1: Ausweichen beim Verschieben (Stauchen an den Grenzen, kein Hineinlegen mehr), Rückgängig/Wiederholen, keine Reste
+// Tests für 3.1/4.2: Verschieben überschreibt (nichts weicht aus, nichts wird gestaucht), Rückgängig/Wiederholen, keine Reste
 const { chromium } = require('playwright');
 const URL = 'http://localhost:8099/stundenplan/';
 let pass = 0, fail = 0;
@@ -33,20 +33,24 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const dis = a => p.evaluate(a => { const e = document.querySelector(`[data-a="${a}"]`); return e ? e.disabled : null; }, a);
   const heim = await sid('Heimweg'), sport = await sid('Sport'), essen = await sid('Abendessen'), side = await sid('Side-Hustle'), abend = await sid('Abendroutine'), arbeit = await sid('Arbeit'), morgen = await sid('Morgenroutine');
 
-  // --- Regel als reine Funktion ---
+  // --- Regel als reine Funktion (4.2: überschreiben statt ausweichen) ---
   const pa = await p.evaluate(() => {
+    const M = l => Object.fromEntries(l.map(x => [x.id + (x.add ? '+' : ''), x.s + '-' + x.e]));
     const L0 = [{ id: 'a', s: 600, e: 660 }, { id: 'b', s: 660, e: 720 }, { id: 'c', s: 750, e: 780 }, { id: 'o1', s: 900, e: 960 }, { id: 'o2', s: 920, e: 940 }];
-    const r1 = pushAside(L0, 630, 690), m1 = Object.fromEntries(r1.list.map(x => [x.id, x.s + '-' + x.e]));
-    const r2 = pushAside(L0, 880, 910), m2 = Object.fromEntries(r2.list.map(x => [x.id, x.s + '-' + x.e]));
-    const r3 = pushAside([{ id: 'z', s: 1380, e: 1430 }], 1350, 1410);
-    return { m1, n1: r1.moved.length, m2, lost: r3.list.filter(x => x.e > DAY_END).map(x => x.id) };
+    const r1 = overwrite(L0, 630, 690), r2 = overwrite(L0, 590, 730), r4 = overwrite([{ id: 'z', s: 600, e: 720 }], 630, 660);
+    const r3 = overwrite(L0.filter(x => x.id !== 'o1'), 930, 990, L0[3]);   // o1 bewegt: o2 lag schon in ihm und bleibt
+    const r5 = overwrite([{ id: 'y', s: 600, e: 660 }], 603, 657);           // Reste unter 5 Min. zählen nicht
+    return { m1: M(r1.out), c1: r1.covered.length, p1: r1.part.length, m2: M(r2.out), c2: r2.covered.map(x => x.id).join(), m3: M(r3.out), k3: r3.keep.map(x => x.id).join(),
+      m4: M(r4.out), c5: r5.covered.length, one: [carveOne({ s: 600, e: 660 }, 630, 700), carveOne({ s: 600, e: 660 }, 500, 630), carveOne({ s: 600, e: 660 }, 610, 650), carveOne({ s: 600, e: 660 }, 600, 660), carveOne({ s: 600, e: 660 }, 700, 760)].map(r => r ? r.s + '-' + r.e + ':' + r.k : 'x').join(' '),
+      fns: ['pushAside', 'movePlan', 'packDown', 'resizePlan', 'fitResize', 'dayFrame'].filter(f => typeof window[f] === 'function') };
   });
-  // a (Mitte 630) liegt vor der Mitte 660 -> nach oben bis 630; b (Mitte 690) -> nach unten ab 690; c rückt hinter b
-  ok(pa.m1.a === '570-630' && pa.m1.b === '690-750' && pa.m1.c === '750-780', 'pushAside up/down + gap absorbs', JSON.stringify(pa.m1));
-  ok(pa.n1 === 2, 'two moved', pa.n1);
-  // überlappende o1/o2 bleiben überlappend, nur o1 muss weg
-  ok(pa.m2.o1 === '910-970' && pa.m2.o2 === '920-940', 'old overlaps may stay', JSON.stringify(pa.m2));
-  ok(pa.lost.join() === 'z', 'pushed past midnight is lost', pa.lost.join());
+  ok(pa.m1.a === '600-630' && pa.m1.b === '690-720' && pa.m1.c === '750-780' && pa.c1 === 0 && pa.p1 === 2, 'overwrite: neighbours shortened, nobody moves', JSON.stringify(pa.m1));
+  ok(pa.c2 === 'a,b' && !pa.m2.a && !pa.m2.b && pa.m2.c === '750-780', 'overwrite: completely covered blocks drop out', JSON.stringify(pa));
+  ok(pa.k3 === 'o2' && pa.m3.o2 === '920-940', 'old overlaps of the moved block stay as they were', JSON.stringify(pa.m3));
+  ok(pa.m4.z === '600-630' && Object.entries(pa.m4).some(([k, v]) => k.endsWith('+') && v === '660-720'), 'block in the middle: the other one is split around it', JSON.stringify(pa.m4));
+  ok(pa.c5 === 1, 'rests under 5 min count as covered');
+  ok(pa.one === '600-630:1 630-660:2 600-660:3 x 600-660:0', 'carveOne for the preview', pa.one);
+  ok(!pa.fns.length, 'old push and squeeze rules are gone', pa.fns.join());
 
   // --- Bearbeiten an, Knöpfe ---
   await p.click('[data-a="edStart"]'); await W(400);
@@ -57,7 +61,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   ok(navOk, 'nav buttons do not overlap title');
   const D0 = await snapN();
 
-  // 1) Heimweg (Mo) nach unten auf 17:00: Sport und alles danach weichen aus, keiner wird kürzer
+  // 1) Heimweg (Mo) nach unten auf 17:00: Sport wird oben gekürzt (17:30–18:30), nichts weicht aus, die alte Zeit bleibt frei
   await show(17 * 60); await W(150);
   await sel(mon, heim);
   let r = await rect(mon, heim), cx = await colX(mon);
@@ -66,36 +70,39 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   let ty = await yOf(17 * 60) + off;
   await glide(gx, r.top + off, cx + 8, ty);
   await W(300);
-  ok(await topOf(mon, sport) === await Yv(17 * 60 + 30), 'preview: sport moved aside to 17:30', await topOf(mon, sport));
+  ok(await topOf(mon, sport) === await Yv(17 * 60 + 30), 'preview: sport shown shortened from 17:30', await topOf(mon, sport));
+  ok(await topOf(mon, essen) === await Yv(18 * 60 + 45), 'preview: abendessen stays', await topOf(mon, essen));
+  ok(await p.locator('.blk.part').count() === 1 && await p.locator('.blk.cov').count() === 0, 'preview marks the shortened block', await p.locator('.blk.part').count());
   ok(await p.locator('.wk.drag').count() === 1 && await p.locator('.blk.moving').count() === 1, 'drag state');
   ok(await p.evaluate(() => getComputedStyle(document.querySelector('.blk.moving')).opacity) === '0', 'original spot is empty while dragging');
-  await p.screenshot({ path: '/tmp/claude-0/shots33/m1-push-preview.png' });
+  await p.screenshot({ path: '/tmp/claude-0/shots33/m1-overwrite-preview.png' });
   await touch('touchEnd'); await W(500);
   ok(await p.locator('.layer.al').count() === 0, 'no prompt');
   ok(await occT(mon, heim) === '17:00-17:30', 'heimweg at 17:00', await occT(mon, heim));
-  ok(await occT(mon, sport) === '17:30-19:00', 'sport pushed, still 90 min', await occT(mon, sport));
-  ok(await occT(mon, essen) === '19:00-19:45', 'abendessen pushed', await occT(mon, essen));
-  ok(await occT(mon, side) === '19:45-21:15', 'side hustle pushed', await occT(mon, side));
-  ok(await occT(mon, abend) === '22:00-22:30', 'gap absorbs the push', await occT(mon, abend));
-  ok(/3 Blocker verschoben/.test(await p.locator('#toast').innerText()), 'toast counts pushed blocks', await p.locator('#toast').innerText());
+  ok(await occT(mon, sport) === '17:30-18:30', 'sport shortened, not moved', await occT(mon, sport));
+  ok(await occT(mon, essen) === '18:45-19:30', 'abendessen stays', await occT(mon, essen));
+  ok(await occT(mon, side) === '19:30-21:00', 'side hustle stays', await occT(mon, side));
+  ok(await occT(mon, abend) === '22:00-22:30', 'abendroutine stays', await occT(mon, abend));
+  ok(await occT(mon, arbeit) === '07:30-16:00', 'nothing moves into the free time', await occT(mon, arbeit));
+  ok(/kürzt 1 Blocker/.test(await p.locator('#toast').innerText()) && !/verschoben,/.test(await p.locator('#toast').innerText()), 'toast says shortened', await p.locator('#toast').innerText());
   ok(await dis('edUndo') === false && await dis('edRedo') === true, 'undo enabled after change');
   const D1 = await snapN();
 
-  // 2) Abendroutine (Mo) nach oben auf 21:00: Side-Hustle liegt davor und weicht nach oben aus
+  // 2) Abendroutine (Mo) nach oben auf 20:30: Side-Hustle wird unten gekürzt, bleibt aber an seinem Platz
   await show(21 * 60); await W(150);
   await sel(mon, abend);
   r = await rect(mon, abend);
   gx = r.x + 8; off = Math.round(r.h / 2);
   await touch('touchStart', gx, r.top + off); await W(40);
-  ty = await yOf(21 * 60) + off;
+  ty = await yOf(20 * 60 + 30) + off;
   await glide(gx, r.top + off, gx, ty);
   await W(80); await touch('touchEnd'); await W(500);
-  ok(await occT(mon, abend) === '21:00-21:30', 'abendroutine at 21:00', await occT(mon, abend));
-  ok(await occT(mon, side) === '19:30-21:00', 'side hustle pushed earlier', await occT(mon, side));
-  ok(await occT(mon, essen) === '18:45-19:30', 'abendessen pushed earlier too', await occT(mon, essen));
+  ok(await occT(mon, abend) === '20:30-21:00', 'abendroutine at 20:30', await occT(mon, abend));
+  ok(await occT(mon, side) === '19:30-20:30', 'side hustle shortened at its end', await occT(mon, side));
+  ok(await occT(mon, essen) === '18:45-19:30', 'abendessen untouched', await occT(mon, essen));
   const D2 = await snapN();
 
-  // 3) 4.1: Langes Halten über Arbeit (Di) legt nicht mehr hinein. Arbeit weicht aus und staut sich an der Aufstehgrenze (06:30).
+  // 3) Heimweg (Di) mitten in Arbeit (12:00): Arbeit wird um ihn herum geteilt, nichts weicht aus, keine Rückfrage
   await show(13 * 60); await W(150);
   await sel(tue, heim);
   await show(13 * 60); await W(150);
@@ -105,20 +112,17 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await touch('touchStart', gx, startY); await W(40);
   ty = await yOf(12 * 60) + off;
   await glide(gx, startY, gx, ty, 14);
-  await W(200);
-  ok(await p.locator('.blk.tgt').count() === 0, 'no insert before holding long');
-  ok(await topOf(tue, arbeit) !== await Yv(7 * 60 + 30), 'arbeit moved aside first', await topOf(tue, arbeit));
   await W(900);
-  ok(await p.locator('.blk.tgt').count() === 0, 'no insert after holding long either (removed in 4.1)');
-  ok(await p.locator('.ghost.in').count() === 0, 'ghost never shows inside');
-  ok(await topOf(tue, arbeit) === await Yv(6 * 60 + 35), 'arbeit stays moved aside, squeezed at the wake-up limit', await topOf(tue, arbeit));
+  ok(await p.locator('.blk.tgt').count() === 0, 'no insert by holding long');
+  ok(await topOf(tue, arbeit) === await Yv(7 * 60 + 30), 'arbeit stays where it is', await topOf(tue, arbeit));
+  ok(await p.locator('.blk.part').count() === 1, 'preview marks arbeit as affected');
   ok(!/In Arbeit/.test(await p.locator('.tbub').innerText()), 'bubble shows only the time', await p.locator('.tbub').innerText());
-  await p.screenshot({ path: '/tmp/claude-0/shots33/m2-noinsert.png' });
+  await p.screenshot({ path: '/tmp/claude-0/shots33/m2-split-preview.png' });
   await W(80); await touch('touchEnd'); await W(500);
-  const tl = await p.evaluate(k => occ(k).filter(o => !o.skipped).map(o => o.title + ' ' + o.start + '-' + o.end), tue);
-  ok(tl.includes('Morgenroutine 06:30-06:35') && tl.includes('Arbeit 06:35-12:00') && tl.includes('Heimweg 12:00-12:30'), 'arbeit and morning routine squeezed in order at the limit', tl.join(' | '));
-  ok(tl.includes('Abendessen 18:45-19:30') && tl.filter(t => t.startsWith('Arbeit')).length === 1, 'nothing split, rest untouched', tl.join(' | '));
-  ok(/2 davon gestaucht/.test(await p.locator('#toast').innerText()), 'toast says squeezed', await p.locator('#toast').innerText());
+  ok(await p.locator('.layer.al').count() === 0, 'no prompt when dropping on a block');
+  const tl = await p.evaluate(k => occ(k).filter(o => !o.skipped).map(o => o.title + ' ' + o.start + '-' + o.end + (o.extra ? '*' : '')), tue);
+  ok(tl.includes('Arbeit 07:30-12:00') && tl.includes('Heimweg 12:00-12:30') && tl.includes('Arbeit 12:30-16:00*'), 'arbeit split around heimweg', tl.join(' | '));
+  ok(tl.includes('Morgenroutine 06:30-07:00') && tl.includes('Abendessen 18:45-19:30'), 'rest untouched', tl.join(' | '));
   const D3 = await snapN();
 
   // 4) Über Arbeit (Mi) halten, in eine andere Spalte und zurück an den Start = keine Änderung
@@ -185,12 +189,22 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   // Tagesansicht zeigt es weiter als ausgefallen (zum Wiedereinplanen)
   await p.screenshot({ path: '/tmp/claude-0/shots33/m3-noghost.png' });
 
-  // 8) 4.1: Nichts rutscht mehr über die Grenze des Tages. Was dort ankommt, staut sich und wird gestaucht (keine Rückfrage).
+  // 8) 4.2: Ganz überdeckte fallen weg (ohne Rückfrage, mit Meldung), teilweise überdeckte werden gekürzt oder geteilt.
+  //    Was vorher schon mit dem bewegten Blocker überlappte (Lernen), bleibt unberührt.
   await p.evaluate(k => { const o = ensureOv(k); o.x.push({ id: 'xA', title: 'Spät A', desc: '', start: '22:00', end: '23:30', color: 'blue', icon: 'moon' }, { id: 'xB', title: 'Spät B', desc: '', start: '20:00', end: '21:00', color: 'red', icon: 'star' }); save(); edEnter(); render(); }, thu); await W(300);
+  const lern = await sid('Lernen');
   await p.evaluate(k => { placeMove(k, 'xB', k, 22 * 60 + 15, false); }, thu); await W(500);
-  ok(await p.locator('.layer.al').count() === 0, 'no prompt any more');
-  ok(await occT(thu, 'xB') === '22:15-23:15' && await occT(thu, 'xA') === '23:15-23:30', 'spät A squeezed at the latest end of the day', await occT(thu, 'xB') + ' ' + await occT(thu, 'xA'));
-  ok(/gestaucht/.test(await p.locator('#toast').innerText()), 'toast says squeezed', await p.locator('#toast').innerText());
+  ok(await p.locator('.layer.al').count() === 0, 'no prompt');
+  const t8 = await p.evaluate(k => occ(k).filter(o => !o.skipped).map(o => o.title + ' ' + o.start + '-' + o.end).join(' | '), thu);
+  ok(await occT(thu, 'xB') === '22:15-23:15' && await occT(thu, 'xA') === '22:00-22:15' && /Spät A 23:15-23:30/.test(t8), 'spät A split around spät B', t8);
+  ok(await occT(thu, abend) === '22:00-22:15', 'abendroutine shortened', await occT(thu, abend));
+  ok(await occT(thu, lern) === '19:30-21:00', 'old overlap (lernen) untouched', await occT(thu, lern));
+  ok(/kürzt 2 Blocker/.test(await p.locator('#toast').innerText()), 'toast counts shortened blocks', await p.locator('#toast').innerText());
+  await p.evaluate(k => { placeMove(k, 'xB', k, 18 * 60 + 30, false); }, thu); await W(500);
+  ok(await occT(thu, essen) === 'skip' && await occT(thu, 'xB') === '18:30-19:30', 'abendessen completely covered drops out that day', await occT(thu, essen));
+  ok(await occT(thu, lern) === '19:30-21:00', 'lernen right after stays', await occT(thu, lern));
+  ok(/überschreibt „Abendessen“/.test(await p.locator('#toast').innerText()), 'toast names the replaced block', await p.locator('#toast').innerText());
+  ok(await occT(wk[4], essen) === '18:45-19:30', 'other days untouched');
   await p.click('[data-a="edDone"]'); await W(300);
 
   console.log(errs.length ? errs.join('\n') : 'NO ERRORS');

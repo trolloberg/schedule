@@ -1,4 +1,4 @@
-// 4.1: Woche bearbeiten, „Sport“ über die Auswahl einsetzen (Leiste unten), Deadline-Markierung in der Woche
+// 4.2: Woche bearbeiten, „Sport“ aus der Bibliothek einsetzen (Abfrage nach Tag und Uhrzeit), Deadline-Markierung in der Woche
 (function () {
   const out = { step: 't14' };
   try {
@@ -8,12 +8,11 @@
     switchTab('week');
     setTimeout(function () {
       try {
-        edEnter();
-        const sp = D.slots.find(function (s) { return s.title === 'Sport'; });
-        if (sp) ED.place = { p: { title: sp.title, desc: '', color: sp.color, icon: sp.icon }, src: sp.id, tpl: null, dur: 90, dur0: 90 };
-        render();
+        edEnter(); render();
         scroller.scrollTop = Math.max(0, (15 * 60 - WK.H0 * 60) * PPM - 120);
-        __log({ step: 't14-later', on: ED.on, place: !!ED.place, bar: !!document.querySelector('.edbar.plc'), marks: document.querySelectorAll('.dlm').length });
+        const lib = insertPicker(), it = libItems().all.get('sport|barbell');
+        const S = it ? insertWhen(it, WK.days, lib) : null;
+        __log({ step: 't14-later', on: ED.on, lib: !!lib, when: !!S, sheets: stack.length, info: ((document.querySelector('#iinfo') || {}).textContent || '').slice(0, 120), marks: document.querySelectorAll('.dlm').length });
       } catch (e) { __log({ step: 't14-later', error: String((e && e.stack) || e) }); }
     }, 600);
   } catch (e) { out.error = String((e && e.stack) || e); }

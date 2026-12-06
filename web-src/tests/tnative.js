@@ -39,9 +39,9 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   /* ---------- 1. Start in der App ---------- */
   await p.goto(URL); await W(500);
   ok(await p.evaluate(() => NATIVE === true), 'NATIVE erkannt');
-  ok(await p.evaluate(() => APP_VERSION) === '4.1.0', 'Version 4.1.0');
+  ok(await p.evaluate(() => APP_VERSION) === '4.2.0', 'Version 4.2.0');
   const rdy = await last('ready');
-  ok(rdy && rdy.v === '4.1.0', 'ready gemeldet', JSON.stringify(rdy));
+  ok(rdy && rdy.v === '4.2.0', 'ready gemeldet', JSON.stringify(rdy));
   ok(await p.locator('.tut').count() === 1, 'Einführung beim ersten Start');
   ok(/Heute zeigt groß/.test(await p.locator('.tut').innerText()), 'Einführung: neuer Text zu Heute');
   ok((await p.evaluate(() => navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(r => r.length) : 0)) === 0, 'kein Service Worker in der App');
@@ -54,7 +54,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const sv = await last('save');
   ok(sv && typeof sv.env === 'string' && sv.mod > 0, 'save mit Kopie');
   const env = JSON.parse(sv.env);
-  ok(env.app === 'schedule' && env.version === '4.1.0' && env.mod === sv.mod, 'Kopie im Backup-Format', JSON.stringify(Object.keys(env)));
+  ok(env.app === 'schedule' && env.version === '4.2.0' && env.mod === sv.mod, 'Kopie im Backup-Format', JSON.stringify(Object.keys(env)));
   ok(env.data.slots.length === 11 && env.data.v === 6, 'Kopie enthält die Master-Woche');
   const ls = await p.evaluate(() => ({ d: localStorage.getItem('sp.data.v1'), m: +localStorage.getItem('sp.mod') }));
   ok(JSON.stringify(env.data) === ls.d, 'Kopie = Web-Speicher');
@@ -137,7 +137,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   /* ---------- 6. Einstellungen in der App ---------- */
   await p.click('#tabs [data-t="set"]'); await W(300);
   let t = await p.locator('#page').innerText();
-  ok(/Version 4\.1\.0/.test(t), 'Version in den Einstellungen');
+  ok(/Version 4\.2\.0/.test(t), 'Version in den Einstellungen');
   ok(/Tägliche Sicherungen/i.test(t), 'Zeile Tägliche Sicherungen');
   ok(/Auf meinem iPhone › Schedule › Sicherungen/.test(t), 'Fußzeile nennt den Ordner');
   ok(!/läuft am/.test(t), 'kein Ablauf-Hinweis ohne Ablaufdatum');
@@ -153,7 +153,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const ex = await last('export');
   ok(ex && /^schedule-backup-\d{4}-\d\d-\d\d\.json$/.test(ex.name), 'export mit Dateiname', ex && ex.name);
   const exj = ex && JSON.parse(ex.text);
-  ok(exj && exj.app === 'schedule' && exj.version === '4.1.0' && exj.data.slots.length === 11, 'export enthält die Daten');
+  ok(exj && exj.app === 'schedule' && exj.version === '4.2.0' && exj.data.slots.length === 11, 'export enthält die Daten');
   await p.evaluate(() => window.__nativeExported(true)); await W(200);
   ok(/Backup gesichert/.test(await p.locator('#toast').innerText()), 'Meldung nach dem Sichern');
 
@@ -255,7 +255,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await clearMsgs();
   await tap('[data-a="logCopy"]', 200);
   const cp = await last('copy');
-  ok(cp && /Schedule 4\.1\.0/.test(cp.text) && /Probe/.test(cp.text), 'Protokoll kopieren über die App');
+  ok(cp && /Schedule 4\.2\.0/.test(cp.text) && /Probe/.test(cp.text), 'Protokoll kopieren über die App');
   await p.evaluate(() => { localStorage.removeItem('sp.log'); });
   // Neu laden über die App
   await clearMsgs();

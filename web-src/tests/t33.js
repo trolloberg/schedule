@@ -239,10 +239,16 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await tap('[data-a="opt"][data-o="dayE"]', 400); await tap('.layer.pl button:has-text("20:00")', 500);
   await tap('#tabs [data-t="week"]', 500);
   ok(await p.evaluate(() => WK.H0 === 8 && WK.H1 === 21), 'Blocker außerhalb bleiben sichtbar (8 bis 20:30)', await p.evaluate(() => WK.H0 + '-' + WK.H1));
-  // Grenze im Bearbeiten (4.1): Schlafgrenze ist das Ende des letzten Master-Blockers dieses Wochentags.
-  // Lernen (19–20:30) ist am Mittwoch der letzte Blocker und lässt sich deshalb nicht über 20:30 hinaus verlängern.
-  const lim = await p.evaluate(([k]) => { const l = dayList(k), x = l.find(y => y.id === 'l1'), fr = dayFrame(k, l); return { lim: fr, r: fitResize(l.filter(y => y.id !== 'l1'), x, x.s, x.e + 120, fr) }; }, [wed]);
-  ok(lim.lim[0] === 8 * 60 && lim.lim[1] === 20 * 60 + 30 && lim.r[1] === 20 * 60 + 30, 'Bearbeiten bleibt zwischen Aufsteh- und Schlafgrenze', JSON.stringify(lim));
+  // Grenze im Bearbeiten (4.2): nur noch der sichtbare Tag (hier bis 21:00). Lernen (Mi 19–20:30) lässt sich bis 21:00 verlängern, nicht weiter.
+  await p.evaluate(([k]) => { edEnter(k, 'l1'); render(); scroller.scrollTop = scroller.scrollHeight; onScroll(); }, [wed]); await W(400);
+  const hb = await p.evaluate(() => { const r = document.querySelector('.blk.sel .hdl.bot').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 9 }; });
+  await touch('touchStart', hb.x, hb.y); await W(30);
+  for (let i = 1; i <= 10; i++){ await touch('touchMove', hb.x, hb.y + 150 * i / 10); await W(16); }
+  await W(80); await touch('touchEnd'); await W(500);
+  const lim = await p.evaluate(([k]) => { const o = findOcc(k, 'l1'); return o.start + '-' + o.end; }, [wed]);
+  ok(lim === '19:00-21:00', 'Bearbeiten reicht bis zum Ende des sichtbaren Tages', lim);
+  await p.evaluate(() => { histGo(true); edExit(); }); await W(300);
+  ok(await p.evaluate(([k]) => { const o = findOcc(k, 'l1'); return o.start + '-' + o.end; }, [wed]) === '19:00-20:30', 'zurückgesetzt');
   await tap('#tabs [data-t="set"]', 400);
   await tap('[data-a="go"][data-p="master"]', 600);
   ok((await txt('.mweek .mf')).includes('08:00'), 'Master-Übersicht nutzt den Bereich', await txt('.mweek .mf'));

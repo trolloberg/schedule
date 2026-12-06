@@ -587,12 +587,9 @@ input[type=time]::-webkit-calendar-picker-indicator,input[type=date]::-webkit-ca
 .wkp.asg .blk.sel{box-shadow:0 0 0 3px var(--label) }
 @media (prefers-reduced-motion: reduce){.fglow{animation:none}.fring .pg,.fhd{transition:none}}
 /* ---------- 4.1: Einsetzen, Stauchen, Deadlines, Markierungen ---------- */
-/* Woche: Vorschau beim Verlängern (gestaucht) und beim Einsetzen (überdeckt) */
-.wk.editing .blk.sq{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.75),0 1px 4px var(--cs)}
-.wk.editing .blk.cov{opacity:.3;animation:none}
-.wk.editing .blk.part{opacity:.62}
-.wk.place .blk{animation:none}
-.wk.place .wk-c{cursor:copy}
+/* Woche (4.2): Vorschau beim Ziehen und Verlängern. Ganz überschriebene blass, gekürzte etwas blasser */
+.wk.editing .blk.cov{opacity:.28;animation:none}
+.wk.editing .blk.part{opacity:.7;animation:none}
 /* Deadline im Blocker: kleine Fahne oben links; Marke an der Uhrzeit der Deadline */
 .blk.dlb{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55),inset 0 1px 0 rgba(255,255,255,.45),0 1px 4px var(--cs)}
 .dlf{position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff;color:var(--red);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
@@ -606,14 +603,11 @@ input[type=time]::-webkit-calendar-picker-indicator,input[type=date]::-webkit-ca
 .wk.editing .dlm,.wkp.asg .dlm{pointer-events:none;opacity:.5}
 .hdf{position:absolute;right:2px;top:-2px;color:var(--red)}
 .hdf .i{width:12px;height:12px}
-/* Leiste beim Einsetzen */
-.edbar.plc{padding-left:10px}
-.edbar.plc .tile{width:34px;height:34px;border-radius:10px}
-.edbar.plc .tx{display:flex;flex-direction:column;align-items:flex-start}
-.edbar.plc .tx b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.edbar.plc .pdur{height:auto;padding:1px 0;background:none;color:var(--tint);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:2px}
-.edbar.plc .pdur .i{width:13px;height:13px}
-.edhint.plc{color:var(--label)}
+/* Abfrage beim Einsetzen (4.2): was dort überschrieben oder gekürzt wird */
+.gf.ins{display:flex;flex-direction:column;gap:4px}
+.gf.ins span{color:var(--label)}
+.gf.ins.warn span:first-child{color:var(--orange);font-weight:600}
+.gf.ins span.muted{color:var(--label2)}
 .cell .pick{display:flex;align-items:center;gap:12px;text-align:left;flex:1;min-width:0}
 .cell .pick:active{opacity:.55}
 /* Heute: Deadlines, Markierung, Knopf „Ganzer Tag“ */

@@ -3,7 +3,7 @@
 const appEl = $('#app'), nav = $('#nav'), navL = $('#navL'), navT = $('#navT'), navR = $('#navR'), scroller = $('#scroll'), page = $('#page'), tabsEl = $('#tabs'), edbar = $('#edbar');
 const TABS = ['day', 'week', 'prod', 'set'];
 const ui = { tab: 'day', week: null, sub: [], showDone: false, scroll: {}, lastToday: today(), anim: '', dayAll: false, assign: null };
-const ED = { on: false, sel: null, cut: null, dup: null, place: null, last: null };   // Bearbeiten-Modus der Woche (place = Blocker wird eingesetzt)
+const ED = { on: false, sel: null, cut: null, dup: null };   // Bearbeiten-Modus der Woche
 const A = {};
 const stack = [];
 const q = s => L(`„${s}“`, `“${s}”`);
