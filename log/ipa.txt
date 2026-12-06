@@ -1,0 +1,173 @@
+== Dateien
+-rw-r--r--  1 runner  staff  1246568 Dec  6 23:54 out/Schedule-ohne-Widgets.ipa
+-rw-r--r--  1 runner  staff  1409946 Dec  6 23:54 out/Schedule.ipa
+5b4b17079f0c456d3ff2ee54c60840dc79c1c9468c5208f90069916ffb37d6c0  out/Schedule-ohne-Widgets.ipa
+c431a0985ddc1e27db31ee26e02f129b1b2db961c996b28d407dcf7f85534a88  out/Schedule.ipa
+== Architektur
+arm64
+arm64
+== Info.plist
+{
+  "BuildMachineOSBuild" => "25G332"
+  "CADisableMinimumFrameDurationOnPhone" => true
+  "CFBundleAllowMixedLocalizations" => true
+  "CFBundleDevelopmentRegion" => "de"
+  "CFBundleDisplayName" => "Schedule"
+  "CFBundleExecutable" => "Schedule"
+  "CFBundleIcons" => {
+    "CFBundlePrimaryIcon" => {
+      "CFBundleIconFiles" => [
+        0 => "AppIcon60x60"
+      ]
+      "CFBundleIconName" => "AppIcon"
+    }
+  }
+  "CFBundleIcons~ipad" => {
+    "CFBundlePrimaryIcon" => {
+      "CFBundleIconFiles" => [
+        0 => "AppIcon60x60"
+        1 => "AppIcon76x76"
+      ]
+    }
+  }
+  "CFBundleIdentifier" => "io.github.trolloberg.schedule"
+  "CFBundleInfoDictionaryVersion" => "6.0"
+  "CFBundleLocalizations" => [
+    0 => "de"
+    1 => "en"
+  ]
+  "CFBundleName" => "Schedule"
+  "CFBundlePackageType" => "APPL"
+  "CFBundleShortVersionString" => "4.2.0"
+  "CFBundleSupportedPlatforms" => [
+    0 => "iPhoneOS"
+  ]
+  "CFBundleURLTypes" => [
+    0 => {
+      "CFBundleURLName" => "io.github.trolloberg.schedule"
+      "CFBundleURLSchemes" => [
+        0 => "schedule"
+      ]
+    }
+  ]
+  "CFBundleVersion" => "3"
+  "DTCompiler" => "com.apple.compilers.llvm.clang.1_0"
+  "DTPlatformBuild" => "23F81a"
+  "DTPlatformName" => "iphoneos"
+  "DTPlatformVersion" => "26.5"
+  "DTSDKBuild" => "23F81a"
+  "DTSDKName" => "iphoneos26.5"
+  "DTXcode" => "2660"
+  "DTXcodeBuild" => "17F113"
+  "ITSAppUsesNonExemptEncryption" => false
+  "LSRequiresIPhoneOS" => true
+  "LSSupportsOpeningDocumentsInPlace" => true
+  "MinimumOSVersion" => "17.0"
+  "UIApplicationSceneManifest" => {
+    "UIApplicationSupportsMultipleScenes" => false
+    "UISceneConfigurations" => {
+      "UIWindowSceneSessionRoleApplication" => [
+        0 => {
+          "UISceneConfigurationName" => "Default Configuration"
+          "UISceneDelegateClassName" => "Schedule.SceneDelegate"
+        }
+      ]
+    }
+  }
+  "UIDeviceFamily" => [
+    0 => 1
+  ]
+  "UIFileSharingEnabled" => true
+  "UILaunchScreen" => {
+    "UIColorName" => "LaunchBG"
+  }
+  "UIRequiredDeviceCapabilities" => [
+    0 => "arm64"
+  ]
+  "UISupportedInterfaceOrientations" => [
+    0 => "UIInterfaceOrientationPortrait"
+  ]
+  "UIViewControllerBasedStatusBarAppearance" => true
+}
+== Info.plist Widget
+{
+  "BuildMachineOSBuild" => "25G332"
+  "CFBundleDevelopmentRegion" => "de"
+  "CFBundleDisplayName" => "Schedule"
+  "CFBundleExecutable" => "ScheduleWidget"
+  "CFBundleIdentifier" => "io.github.trolloberg.schedule.widget"
+  "CFBundleInfoDictionaryVersion" => "6.0"
+  "CFBundleName" => "ScheduleWidget"
+  "CFBundlePackageType" => "XPC!"
+  "CFBundleShortVersionString" => "4.2.0"
+  "CFBundleSupportedPlatforms" => [
+    0 => "iPhoneOS"
+  ]
+  "CFBundleVersion" => "3"
+  "DTCompiler" => "com.apple.compilers.llvm.clang.1_0"
+  "DTPlatformBuild" => "23F81a"
+  "DTPlatformName" => "iphoneos"
+  "DTPlatformVersion" => "26.5"
+  "DTSDKBuild" => "23F81a"
+  "DTSDKName" => "iphoneos26.5"
+  "DTXcode" => "2660"
+  "DTXcodeBuild" => "17F113"
+  "MinimumOSVersion" => "17.0"
+  "NSExtension" => {
+    "NSExtensionPointIdentifier" => "com.apple.widgetkit-extension"
+  }
+  "UIDeviceFamily" => [
+    0 => 1
+  ]
+  "UIRequiredDeviceCapabilities" => [
+    0 => "arm64"
+  ]
+}
+== Signatur App
+Executable=/Users/runner/work/schedule/schedule/build/ipa/Payload/Schedule.app/Schedule
+Identifier=io.github.trolloberg.schedule
+Format=app bundle with Mach-O thin (arm64)
+CodeDirectory v=20400 size=1206 flags=0x2(adhoc) hashes=27+7 location=embedded
+Signature=adhoc
+Info.plist entries=36
+TeamIdentifier=not set
+Sealed Resources version=2 rules=10 files=15
+Internal requirements count=0 size=12
+== Berechtigungen App
+Executable=/Users/runner/work/schedule/schedule/build/ipa/Payload/Schedule.app/Schedule
+[Dict]
+	[Key] com.apple.security.application-groups
+	[Value]
+		[Array]
+			[String] group.io.github.trolloberg.schedule
+== Berechtigungen Widget
+Executable=/Users/runner/work/schedule/schedule/build/ipa/Payload/Schedule.app/PlugIns/ScheduleWidget.appex/ScheduleWidget
+[Dict]
+	[Key] com.apple.security.application-groups
+	[Value]
+		[Array]
+			[String] group.io.github.trolloberg.schedule
+== Symbole im Asset-Katalog
+   2     "Name" : "AppIcon",
+   2     "Name" : "LaunchBG",
+   1     "RenditionName" : "AppIcon.png",
+== Inhalt
+-rw-r--r--  1 runner  staff  5429 Dec  6 23:54 Payload/Schedule.app/_CodeSignature/CodeResources
+-rwxr-xr-x  1 runner  staff  460032 Dec  6 23:54 Payload/Schedule.app/Schedule
+-rw-r--r--  1 runner  staff  1798 Dec  6 23:54 Payload/Schedule.app/PlugIns/ScheduleWidget.appex/_CodeSignature/CodeResources
+-rwxr-xr-x  1 runner  staff  695456 Dec  6 23:54 Payload/Schedule.app/PlugIns/ScheduleWidget.appex/ScheduleWidget
+-rw-r--r--  1 runner  staff  894 Dec  6 23:54 Payload/Schedule.app/PlugIns/ScheduleWidget.appex/Info.plist
+-rw-r--r--  1 runner  staff  11788 Dec  6 23:54 Payload/Schedule.app/AppIcon60x60@2x.png
+-rw-r--r--  1 runner  staff  379080 Dec  6 23:54 Payload/Schedule.app/www/index.html
+-rw-r--r--  1 runner  staff  12886 Dec  6 23:54 Payload/Schedule.app/www/apple-touch-icon.png
+-rw-r--r--  1 runner  staff  79424 Dec  6 23:54 Payload/Schedule.app/www/sounds/puls.wav
+-rw-r--r--  1 runner  staff  194084 Dec  6 23:54 Payload/Schedule.app/www/sounds/glocke.wav
+-rw-r--r--  1 runner  staff  88244 Dec  6 23:54 Payload/Schedule.app/www/sounds/tropfen.wav
+-rw-r--r--  1 runner  staff  211724 Dec  6 23:54 Payload/Schedule.app/www/sounds/sanft.wav
+-rw-r--r--  1 runner  staff  114704 Dec  6 23:54 Payload/Schedule.app/www/sounds/aufwaerts.wav
+-rw-r--r--  1 runner  staff  141164 Dec  6 23:54 Payload/Schedule.app/www/sounds/kristall.wav
+-rw-r--r--  1 runner  staff  141164 Dec  6 23:54 Payload/Schedule.app/www/sounds/fanfare.wav
+-rw-r--r--  1 runner  staff  251256 Dec  6 23:54 Payload/Schedule.app/Assets.car
+-rw-r--r--  1 runner  staff  15952 Dec  6 23:54 Payload/Schedule.app/AppIcon76x76@2x~ipad.png
+-rw-r--r--  1 runner  staff  1775 Dec  6 23:54 Payload/Schedule.app/Info.plist
+-rw-r--r--  1 runner  staff  8 Dec  6 23:54 Payload/Schedule.app/PkgInfo
