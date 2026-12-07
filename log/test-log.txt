@@ -124,3 +124,43 @@ ready 4.2.0
 widget previews
 widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
 notify provisional n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.2.0
+js {"step":"t9","input":true,"accept":".json,application/json"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+notify provisional n=0
+notify provisional n=0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.2.0
+js {"step":"t8"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+notify provisional n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.2.0
+js {"step":"t11","slots":11,"button":true,"field":true,"active":"nt"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+notify provisional n=0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+notify provisional n=0
+js {"step":"t11-later","active":"nt","inner":874,"vv":"471@0","scrollY":0,"safe":{"env":"62px/34px","used":"62px/34px","nst":"-","at":3476}}
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.2.0
+js {"step":"t10"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+notify provisional n=0
+js {"step":"t10-later","toast":"","hidden":true}
