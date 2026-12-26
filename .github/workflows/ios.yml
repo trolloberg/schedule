@@ -55,12 +55,12 @@ jobs:
       - name: App für den Simulator bauen
         run: |
           set -o pipefail
-          # Mit App-Gruppe (für die Widgets). Klappt das im Simulator nicht, ohne: Die Widgets zeigen dann keine Daten.
+          # Architektur des Macs (arm64, auf einem Intel-Ausweich-Mac x86_64). Mit App-Gruppe (für die Widgets). Klappt das im Simulator nicht, ohne: Die Widgets zeigen dann keine Daten.
           xcodebuild build \
             -project Schedule.xcodeproj -scheme Schedule -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/sim \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO \
             > out/log/build-sim.log 2>&1 || {
               echo "::warning::Simulator-Bau mit App-Gruppe fehlgeschlagen, zweiter Versuch ohne"
               grep -n -E "error:|error :" -A3 out/log/build-sim.log | head -40 || true
@@ -69,7 +69,7 @@ jobs:
                 -project Schedule.xcodeproj -scheme Schedule -configuration Debug \
                 -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
                 -derivedDataPath build/sim \
-                ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_ENTITLEMENTS="" \
+                ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO CODE_SIGN_ENTITLEMENTS="" \
                 > out/log/build-sim.log 2>&1 || {
                   echo "::group::Fehler"; grep -n -E "error:|error :|BUILD FAILED|The following build commands failed" -A6 out/log/build-sim.log | head -200 || true; echo "::endgroup::"
                   tail -60 out/log/build-sim.log || true
