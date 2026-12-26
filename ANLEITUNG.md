@@ -71,7 +71,7 @@ Es gibt zwei Widgets: **Jetzt** (mittel, 4x2) zeigt den Blocker, in dem du gerad
 Zeigt ein Widget nur graue Kästen, startet iOS die Widget-Erweiterung gar nicht. Das liegt nicht an Schedule, sondern daran, wie die App aufs iPhone kommt: Sideloadly mit kostenloser Apple-ID richtet keine sogenannte App-Gruppe ein und signiert das Widget nicht vollständig. Dafür braucht es **keinen Server**. Was du in Schedule unter Einstellungen › Widgets siehst:
 
 - **Verbunden:** Alles gut. Darunter steht, wann das Widget zuletzt gezeichnet wurde.
-- **Verbunden, aber iOS startet die Widgets nicht:** Schedule liefert die Daten, iOS lässt das Widget aber nicht laufen. Das sind die grauen Kästen.
+- **iOS startet die Widgets nicht:** Schedule liefert die Daten, iOS lässt das Widget aber nicht laufen. Das sind die grauen Kästen.
 - **Keine Verbindung:** Es gibt keine App-Gruppe. Die Widgets bleiben grau oder zeigen nur „Öffne Schedule“.
 
 In beiden letzten Fällen hilft ein anderes Werkzeug zum Laden. Der Rest von Schedule funktioniert auch ohne Widgets ganz normal.
