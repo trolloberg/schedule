@@ -30,13 +30,13 @@ struct WBlock: Codable, Hashable {
     var cd: String           // Farbe dunkel
     var i: String            // Symbol (Ionicons-Name)
     var n: Int               // offene To-Dos
-    var dl: Int              // 1 = im Blocker liegt eine Deadline
+    var dl: Int              // 1 = ein To-Do darin ist priorisiert oder hat eine Deadline („!“ wie in der Woche)
 }
 
 struct WTodo: Codable, Hashable {
     var t: String
-    var p: Int               // Priorität 0 bis 3
-    var f: Int               // markiert
+    var p: Int               // 1 = priorisiert oder mit Deadline („!“), seit 4.3 nur noch an/aus
+    var f: Int               // seit 4.3 immer 0 (früher: markiert), bleibt für ältere Daten
     var b: String            // Titel des Blockers
     var s: Double            // Beginn des Blockers (ms)
     var c: String            // Farbe des Blockers
@@ -104,6 +104,26 @@ enum WStore {
         else { return nil }
         return decode(data)
     }
+
+    static let seenName = "schedule-widget-seen.txt"
+
+    /// Das Widget meldet, dass iOS es gestartet hat. Die App zeigt das in den Einstellungen an:
+    /// So lässt sich unterscheiden, ob nur die Daten fehlen oder iOS das Widget gar nicht startet (graue Kästen).
+    static func markSeen() {
+        guard let box = container() else { return }
+        let stamp = String(Int(Date().timeIntervalSince1970 * 1000))
+        try? Data(stamp.utf8).write(to: box.url.appendingPathComponent(seenName), options: .atomic)
+    }
+
+    /// Wann iOS das Widget zuletzt gestartet hat (ms), 0 = noch nie
+    static func lastSeen() -> Double {
+        guard let box = container(),
+              let data = try? Data(contentsOf: box.url.appendingPathComponent(seenName)),
+              let text = String(data: data, encoding: .utf8),
+              let v = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        else { return 0 }
+        return v
+    }
 }
 
 // MARK: - Was gerade dran ist
@@ -162,28 +182,30 @@ struct WState {
         return "\(when)\(time(b.s)) · \(b.t)"
     }
 
-    /// Aufgaben für heute: zuerst Deadlines (nach Uhrzeit), dann offene To-Dos der Blocker ab jetzt
+    /// Aufgaben für heute: zuerst Deadlines (nach Uhrzeit), dann offene To-Dos der Blocker ab jetzt.
+    /// Die To-Dos stehen wie in der App: Blocker nach Uhrzeit, darin in der eigenen Reihenfolge (priorisierte stehen dort schon oben).
     var tasks: [WTask] {
         guard let d = day else { return [] }
-        var out = d.dl.sorted { $0.at < $1.at }.map { WTask(title: $0.t, prio: $0.p, flag: $0.f == 1, deadline: $0.tm == 1 ? $0.at : -1, late: $0.at < ms, color: nil, block: "") }
+        var out = d.dl.sorted { $0.at < $1.at }.map { WTask(title: $0.t, marked: true, deadline: $0.tm == 1 ? $0.at : -1, color: nil, block: "") }
         let current = self.current
-        let todos = d.td.filter { t in
+        let now = ms
+        let todos = d.td.enumerated().filter { item in
             // Nur To-Dos aus Blockern, die noch laufen oder kommen
+            let t = item.element
             if let c = current, t.s == c.s { return true }
-            return d.b.contains { $0.s == t.s && $0.e > ms }
+            return d.b.contains { $0.s == t.s && $0.e > now }
         }
-        .sorted { ($0.p + $0.f * 2, -$0.s) > ($1.p + $1.f * 2, -$1.s) }
-        out += todos.map { WTask(title: $0.t, prio: $0.p, flag: $0.f == 1, deadline: 0, late: false, color: $0.c, block: $0.b) }
+        .sorted { ($0.element.s, $0.offset) < ($1.element.s, $1.offset) }
+        .map { $0.element }
+        out += todos.map { WTask(title: $0.t, marked: $0.p > 0 || $0.f > 0, deadline: 0, color: $0.c, block: $0.b) }
         return out
     }
 }
 
 struct WTask: Hashable {
     let title: String
-    let prio: Int
-    let flag: Bool
+    let marked: Bool         // „!“: priorisiert oder mit Deadline
     let deadline: Double     // 0 = keine, -1 = bis Tagesende
-    let late: Bool
     let color: String?
     let block: String
 }
@@ -284,13 +306,17 @@ extension View {
     }
 }
 
-private func prioMarks(_ p: Int) -> String { p > 0 ? String(repeating: "!", count: min(p, 3)) : "" }
+/// Das dezente „!“ wie in der App: priorisiert oder mit Deadline (seit 4.3 statt Fahnen und Stufen)
+private func wMark(_ size: CGFloat) -> some View {
+    Text("!").font(.system(size: size, weight: .heavy)).foregroundStyle(Color.accentColor).widgetAccentable()
+}
 
 /// Mittleres Widget (4x2): der Blocker, in dem du gerade bist, mit Restzeit und dem nächsten Blocker
 struct NowWidgetView: View {
     let entry: WEntry
     var framed = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
         let st = WState(entry)
@@ -306,7 +332,8 @@ struct NowWidgetView: View {
 
     private func running(_ st: WState, _ b: WBlock) -> some View {
         let hex = scheme == .dark ? b.cd : b.c
-        let fg = WLook.onColor(hex)
+        // Getönter oder klarer Home-Bildschirm: iOS färbt das Widget selbst ein, dann ohne eigene Schriftfarbe
+        let fg = mode == .fullColor ? WLook.onColor(hex) : Color.primary
         let start = st.when(b.s), end = max(st.when(b.e), start)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -314,6 +341,7 @@ struct NowWidgetView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .frame(width: 30, height: 30)
                     .background(fg.opacity(0.18), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .widgetAccentable()
                 Text(st.tr("JETZT", "NOW"))
                     .font(.system(size: 12, weight: .bold))
                     .opacity(0.8)
@@ -328,6 +356,7 @@ struct NowWidgetView: View {
                 .font(.system(size: 24, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .widgetAccentable()
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(st.tr("noch", "left"))
                     .font(.system(size: 15, weight: .medium))
@@ -347,7 +376,7 @@ struct NowWidgetView: View {
                     Text("\(st.tr("Danach", "Next")) \(st.nextText(n))").lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if b.dl == 1 { Image(systemName: "flag.fill") }
+                if b.dl == 1 { Text("!").font(.system(size: 13, weight: .heavy)) }
                 if b.n > 0 {
                     Image(systemName: "checklist")
                     Text("\(b.n)").monospacedDigit()
@@ -497,16 +526,17 @@ struct DayWidgetView: View {
                 .monospacedDigit()
                 .foregroundStyle(now ? c : Color.secondary)
                 .frame(width: st.snap?.h12 == true ? 58 : 40, alignment: .trailing)
-            RoundedRectangle(cornerRadius: 2.5).fill(c).frame(width: 5, height: 20)
+            RoundedRectangle(cornerRadius: 2.5).fill(c).frame(width: 5, height: 20).widgetAccentable()
             Image(systemName: WLook.symbol(b.i))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(c)
                 .frame(width: 16)
+                .widgetAccentable()
             Text(b.t)
                 .font(.system(size: 14, weight: now ? .bold : .regular))
                 .lineLimit(1)
             Spacer(minLength: 4)
-            if b.dl == 1 { Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(.red) }
+            if b.dl == 1 { wMark(13) }
             if b.n > 0 {
                 Text("\(b.n)")
                     .font(.system(size: 11, weight: .bold))
@@ -525,18 +555,16 @@ struct DayWidgetView: View {
     private func task(_ st: WState, _ t: WTask) -> some View {
         HStack(spacing: 7) {
             if t.deadline != 0 {
-                Image(systemName: "flag.fill").font(.system(size: 11)).foregroundStyle(t.late ? Color.red : Color.orange).frame(width: 16)
+                Image(systemName: "alarm.fill").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 16)
             } else {
                 Circle().strokeBorder(t.color.map { WLook.color($0) } ?? Color.secondary, lineWidth: 1.6).frame(width: 14, height: 14).frame(width: 16)
+                    .widgetAccentable()
             }
-            if t.flag && t.deadline == 0 { Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(.orange) }
-            if t.prio > 0 {
-                Text(prioMarks(t.prio)).font(.system(size: 13, weight: .heavy)).foregroundStyle(t.prio >= 3 ? Color.red : t.prio == 2 ? Color.orange : Color.secondary)
-            }
+            if t.marked && t.deadline == 0 { wMark(13) }
             Text(t.title).font(.system(size: 13)).lineLimit(1)
             Spacer(minLength: 4)
             if t.deadline > 0 {
-                Text(st.time(t.deadline)).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(t.late ? Color.red : Color.secondary)
+                Text(st.time(t.deadline)).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
             } else if t.deadline < 0 {
                 Text(st.tr("heute", "today")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             } else if !t.block.isEmpty {
@@ -562,10 +590,10 @@ enum WSample {
             WBlock(s: at(s + 2, 15), e: at(s + 3, 0), t: "Abendessen", c: "#ffcc00", cd: "#ffd60a", i: "restaurant", n: 1, dl: 0)
         ]
         let todos = [
-            WTodo(t: "Präsentation fertig machen", p: 2, f: 1, b: "Arbeit", s: at(s, 0), c: "#007aff"),
+            WTodo(t: "Präsentation fertig machen", p: 1, f: 0, b: "Arbeit", s: at(s, 0), c: "#007aff"),
             WTodo(t: "Mails beantworten", p: 0, f: 0, b: "Arbeit", s: at(s, 0), c: "#007aff")
         ]
-        let deadlines = [WDeadline(t: "Bewerbung abschicken", at: at(s + 1, 0), p: 3, f: 0, tm: 1)]
+        let deadlines = [WDeadline(t: "Bewerbung abschicken", at: at(s + 1, 0), p: 1, f: 0, tm: 1)]
         return WSnap(v: 1, gen: now.timeIntervalSince1970 * 1000, lang: Locale.preferredLanguages.first?.hasPrefix("de") == false ? "en" : "de",
                      h12: false, days: [WDay(k: WFormat.key(now), b: blocks, td: todos, dl: deadlines)])
     }

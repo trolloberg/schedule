@@ -17,6 +17,10 @@ enum WidgetBridge {
         return items.contains { $0.hasSuffix(".appex") }
     }
 
+    /// Wie viele Schedule-Widgets auf dem Home-Bildschirm liegen (-1 = noch unbekannt). Wird bei jedem Schreiben neu erfragt
+    /// und beim nächsten Mal mitgeschickt.
+    @MainActor private static var placed = -1
+
     @MainActor
     static func write(_ json: String) -> [String: Any] {
         var out: [String: Any] = ["ext": hasExtension]
@@ -47,6 +51,15 @@ enum WidgetBridge {
         out["ok"] = true
         out["group"] = box.group
         out["days"] = snap.days.count
+        // Selbstdiagnose für die Einstellungen: Liegen Widgets auf dem Home-Bildschirm, und hat iOS sie schon gestartet?
+        // Liegen welche dort, wurden aber nie gestartet, lässt iOS die Widget-Erweiterung nicht laufen (graue Kästen).
+        out["seen"] = WStore.lastSeen()
+        out["placed"] = placed
+        WidgetCenter.shared.getCurrentConfigurations { result in
+            guard case .success(let infos) = result else { return }
+            let n = infos.count
+            Task { @MainActor in WidgetBridge.placed = n }
+        }
         return out
     }
 

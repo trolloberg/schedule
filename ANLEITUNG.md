@@ -1,6 +1,6 @@
 # Schedule als echte iPhone-App installieren
 
-Stand: 07.12.2026 (Version 4.2)
+Stand: 27.12.2026 (Version 4.3)
 
 ## Kurz erklärt
 
@@ -18,6 +18,22 @@ Beim ersten Mal dauert das etwa 30 Minuten.
 Eines musst du vorher wissen: Die App kommt nicht aus dem App Store. Mit einer kostenlosen Apple-ID lässt Apple solche Apps nur 7 Tage laufen. Danach wird die App erneuert. Das dauert zwei Minuten, und deine Daten bleiben erhalten. Wie das geht, steht im Abschnitt „Alle 7 Tage: App erneuern“.
 
 Die Anleitung ist für einen Windows-PC geschrieben. Mit einem Mac geht es fast genauso, siehe „Alternative Wege“ ganz unten.
+
+## Update auf Version 4.3
+
+Das Update geht genauso wie bei 4.1 und 4.2: Backup sichern, die neue `Schedule.ipa` (4.3) mit Sideloadly **über** die alte App installieren, dieselbe Apple-ID nehmen, die alte App **nicht** löschen. Unter Einstellungen › Über Schedule steht danach 4.3.0. Deine Daten werden dabei automatisch angepasst: Jede frühere Priorität und jede Markierung wird zu „priorisiert“.
+
+Neu in 4.3:
+
+- **To-Do zuordnen:** Nach dem Tipp auf einen Blocker öffnet sich dieser Blocker mit dem To-Do darin. Tippst du statt auf einen Blocker auf eine freie Stelle in der Woche, legst du dort direkt einen neuen Blocker an, ab genau dieser Uhrzeit. Das To-Do kommt hinein.
+- **To-Dos sortieren:** Im Blocker und in Heute hältst du ein To-Do kurz gedrückt, bis es sich anhebt, und ziehst es an seinen Platz. Die Reihenfolge gilt für diesen Termin.
+- **Blocker 1:1 ersetzen:** Ziehst du in „Bearbeiten“ einen Blocker (oder eine Kopie) über einen anderen und hältst ihn dort 2 Sekunden still, rastet er ein und übernimmt genau dessen Zeit. Beim Loslassen ersetzt er ihn. Ziehst du weiter, löst sich das Einrasten wieder.
+- **Kopie länger oder kürzer:** Nach „Duplizieren“ hat die Kopie oben und unten Griffe. Damit änderst du ihre Länge, bevor du sie ablegst. Das Original bleibt, wie es ist.
+- **Wichtiges auf einen Blick:** Hat ein Blocker ein priorisiertes To-Do oder eines mit Deadline, steht in der Woche ein dezentes „!“ statt des Punkts. Sonst gibt es keine Markierungen mehr. Es gibt nur noch „Priorisieren“ (an oder aus) und Deadlines, keine Stufen und kein Markieren. Rote Schrift ist weg, die Restzeit und das „!“ reichen.
+- **Heute:** Unter den Blockern steht nicht mehr, ob sie nur heute oder regelmäßig gelten.
+- **Neues To-Do im Blocker:** Direkt im Blocker gibt es ein eigenes Feld. Es ist immer leer, auch nach dem Hinzufügen, und iOS schlägt dort keinen alten Text mehr vor.
+- **Diese Woche:** Tippe in Productivity oben links auf „Diese Woche“. Dann siehst du alle offenen To-Dos der Woche nach Tag und darunter die erledigten.
+- **Widgets:** Ein „!“ statt Fahnen, passend für den getönten Home-Bildschirm, und Einstellungen › Widgets sagt dir jetzt genau, warum ein Widget grau bleibt. Mehr dazu im Abschnitt „Widgets auf dem Home-Bildschirm“.
 
 ## Update auf Version 4.2
 
@@ -50,10 +66,32 @@ Es gibt zwei Widgets: **Jetzt** (mittel, 4x2) zeigt den Blocker, in dem du gerad
 2. Tippe oben links auf **Bearbeiten** und dann auf **Widget hinzufügen**.
 3. Suche **Schedule**, wische zu „Jetzt“ oder „Heute“ und tippe auf **Widget hinzufügen**.
 
-**Ehrlich gesagt:** Widgets bekommen ihre Daten über eine sogenannte App-Gruppe. Ob Sideloadly mit einer kostenlosen Apple-ID diese App-Gruppe einrichtet, konnte ich ohne echtes iPhone nicht prüfen, und ich halte es für eher unwahrscheinlich. Ob es geklappt hat, siehst du in Schedule unter Einstellungen › Widgets:
+### Wenn die Widgets grau bleiben
 
-- **Verbunden:** Alles gut, die Widgets zeigen deinen Plan.
-- **Keine Verbindung:** Die Widgets zeigen nur „Öffne Schedule“. Der Rest der App funktioniert ganz normal. Abhilfe bringt [AltStore](https://altstore.io) (kostenlos, richtet App-Gruppen ein) oder ein bezahltes Entwicklerkonto. Sag mir Bescheid, dann schreibe ich dir dafür eine eigene Anleitung.
+Zeigt ein Widget nur graue Kästen, startet iOS die Widget-Erweiterung gar nicht. Das liegt nicht an Schedule, sondern daran, wie die App aufs iPhone kommt: Sideloadly mit kostenloser Apple-ID richtet keine sogenannte App-Gruppe ein und signiert das Widget nicht vollständig. Dafür braucht es **keinen Server**. Was du in Schedule unter Einstellungen › Widgets siehst:
+
+- **Verbunden:** Alles gut. Darunter steht, wann das Widget zuletzt gezeichnet wurde.
+- **Verbunden, aber iOS startet die Widgets nicht:** Schedule liefert die Daten, iOS lässt das Widget aber nicht laufen. Das sind die grauen Kästen.
+- **Keine Verbindung:** Es gibt keine App-Gruppe. Die Widgets bleiben grau oder zeigen nur „Öffne Schedule“.
+
+In beiden letzten Fällen hilft ein anderes Werkzeug zum Laden. Der Rest von Schedule funktioniert auch ohne Widgets ganz normal.
+
+### Widgets mit AltStore zum Laufen bringen (kostenlos)
+
+AltStore lädt Apps mit derselben kostenlosen Apple-ID wie Sideloadly, richtet aber App-Gruppen ein und signiert das Widget mit. Ich konnte das ohne echtes iPhone nicht selbst prüfen. Nach dem Wechsel zeigt dir Einstellungen › Widgets, ob es geklappt hat. Rechne mit etwa 30 Minuten.
+
+1. **Backup sichern.** In Schedule: Einstellungen › Backup sichern › „In Dateien sichern“ › iCloud Drive. Schau in der Dateien-App nach, ob die Datei `schedule-backup-…` dort liegt. Für das iPhone ist die Schedule-App aus AltStore eine andere App, deine Daten wandern nur über dieses Backup mit.
+2. **Platz schaffen.** Mit kostenloser Apple-ID sind höchstens 3 selbst geladene Apps gleichzeitig erlaubt, AltStore zählt mit. Lösche die alte Schedule-App (aus Sideloadly) erst, wenn das Backup sicher in iCloud Drive liegt.
+3. **AltServer auf dem PC installieren.** Lade „AltServer for Windows“ von [altstore.io](https://altstore.io), entpacke die Datei und starte `Setup.exe`. iTunes brauchst du weiterhin. Starte AltServer danach als Administrator, es erscheint als Symbol unten rechts in der Taskleiste.
+4. **iPhone verbinden.** iPhone per Kabel anschließen, entsperren, „Vertrauen“ tippen. In iTunes beim iPhone „Mit diesem iPhone über WLAN synchronisieren“ einschalten.
+5. **AltStore aufs iPhone laden.** Klick auf das AltServer-Symbol › „Install AltStore“ › dein iPhone. Trage deine Apple-ID ein (dieselbe wie bei Sideloadly). Auf dem iPhone unter Einstellungen › Allgemein › VPN & Geräteverwaltung der Apple-ID vertrauen, wie in Schritt 4 dieser Anleitung.
+6. **Schedule über AltStore laden.** Lege die neue `Schedule.ipa` in iCloud Drive (oder schick sie dir per AirDrop in die Dateien-App). Öffne AltStore auf dem iPhone, geh zu „My Apps“, tippe oben links auf **+** und wähle `Schedule.ipa`. AltStore richtet App-Gruppe und Widget ein.
+7. **Daten laden.** Schedule öffnen › Einstellungen › Daten › „Backup laden“ › die Datei aus iCloud Drive wählen.
+8. **Widget prüfen.** Widget auf den Home-Bildschirm legen, dann Schedule öffnen › Einstellungen › Widgets. Dort sollte „Verbunden“ stehen und darunter „Zuletzt gezeichnet“.
+
+**Erneuern:** Auch mit AltStore läuft die App 7 Tage. Lässt du AltServer auf dem PC laufen und ist das iPhone im selben WLAN, erneuert AltStore die Apps im Hintergrund selbst. Sonst öffnest du AltStore und tippst auf „Refresh All“.
+
+**Andere Wege:** [SideStore](https://sidestore.io) ist wie AltStore, braucht nach der Einrichtung aber keinen PC mehr zum Erneuern (dafür ist die Einrichtung etwas aufwendiger). Mit einem bezahlten Entwicklerkonto (siehe unten) klappen die Widgets auch mit Sideloadly.
 
 ## Das brauchst du
 

@@ -11,12 +11,14 @@ struct WProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (WEntry) -> Void) {
+        WStore.markSeen()
         let snap = WStore.read()
         completion(WEntry(date: Date(), snap: snap ?? (context.isPreview ? WSample.snap() : nil)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WEntry>) -> Void) {
         let now = Date()
+        WStore.markSeen()
         let snap = WStore.read()
         let nowMs = now.timeIntervalSince1970 * 1000
         let horizon = nowMs + 36 * 3_600_000

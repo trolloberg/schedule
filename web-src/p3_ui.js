@@ -283,3 +283,76 @@ function slideIn(dir){
   page.animate([{ transform: `translate3d(${dir * 28}px,0,0)`, opacity: .55 }, { transform: 'translate3d(0,0,0)', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.9,.3,1)' });
 }
 const backBtn = () => `<button class="gbtn glass" data-a="back" aria-label="${L('Zurück', 'Back')}">${I('chevL')}</button>`;
+
+/* ---------- Listen sortieren (seit 4.3): Zeile gedrückt halten, dann ziehen ---------- */
+// Für die To-Dos in einem Blocker (Detail-Karte und Heute-Vollbild). Wird auf ein bleibendes Element gehängt (Delegation),
+// damit es das Neuzeichnen überlebt. o.list = Container der Zeilen, o.row = Zeile (mit data-key), o.skip = dort beginnt kein Ziehen,
+// o.drop(list, keys) = neue Reihenfolge. Nur transform wird bewegt, am Ende bleibt kein Inline-Stil zurück.
+const SORT_LONG = 420;
+let RS = null;
+function sortable(root, o){
+  root.addEventListener('pointerdown', e => {
+    if (RS || G || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const row = e.target.closest(o.row);
+    if (!row || !root.contains(row) || (o.skip && e.target.closest(o.skip))) return;
+    const list = row.closest(o.list); if (!list || list.querySelectorAll(o.row).length < 2) return;
+    if (document.activeElement && row.contains(document.activeElement)) return;   // Text wird gerade bearbeitet
+    const r = { pid: e.pointerId, pt: e.pointerType, x0: e.clientX, y0: e.clientY, y: e.clientY, row, list, o, kind: 'press' };
+    r.timer = setTimeout(() => liftRow(r), SORT_LONG);
+    RS = r;
+  });
+}
+function liftRow(r){
+  if (RS !== r || r.kind !== 'press') return;
+  if (!r.row.isConnected){ RS = null; return; }
+  r.kind = 'drag';
+  r.rows = [...r.list.querySelectorAll(r.o.row)];
+  r.i0 = r.to = r.rows.indexOf(r.row);
+  const rect = x => x.getBoundingClientRect();
+  r.box = r.rows.map(x => { const b = rect(x); return { t: b.top, h: b.height, c: b.top + b.height / 2 }; });
+  r.h = r.box[r.i0].h;
+  r.lo = r.box[0].t - r.box[r.i0].t; r.hi = r.box[r.box.length - 1].t + r.box[r.box.length - 1].h - (r.box[r.i0].t + r.h);
+  r.list.classList.add('sorting'); r.row.classList.add('lift');
+  const ae = document.activeElement; if (ae && ae.blur && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) ae.blur();
+  haptic('light');
+}
+function dragRow(r){
+  const dy = clamp(r.y - r.y0, r.lo, r.hi), c = r.box[r.i0].c + dy;
+  r.row.style.transform = `translate3d(0,${dy}px,0) scale(1.02)`;
+  let to = 0;
+  r.box.forEach((b, i) => { if (i !== r.i0 && b.c < c) to++; });
+  if (to !== r.to){ r.to = to; haptic('sel'); }
+  r.rows.forEach((x, i) => {
+    if (i === r.i0) return;
+    const sh = r.i0 < r.to && i > r.i0 && i <= r.to ? -r.h : r.i0 > r.to && i >= r.to && i < r.i0 ? r.h : 0;
+    x.style.transform = sh ? `translate3d(0,${sh}px,0)` : '';
+  });
+}
+function endRow(pid, cancel){
+  const r = RS; if (!r || pid !== r.pid) return;
+  RS = null; clearTimeout(r.timer);
+  if (r.kind !== 'drag') return;
+  swallow = Date.now() + 700;   // den Klick nach dem Loslassen schlucken (Zeile nicht abhaken oder öffnen)
+  r.list.classList.remove('sorting'); r.row.classList.remove('lift');
+  for (const x of r.rows) x.style.transform = '';
+  if (cancel || r.to === r.i0) return;
+  const keys = r.rows.map(x => x.dataset.key), [k] = keys.splice(r.i0, 1);
+  keys.splice(r.to, 0, k);
+  safe('sort', () => r.o.drop(r.list, keys));
+}
+window.addEventListener('pointermove', e => {
+  const r = RS; if (!r || e.pointerId !== r.pid) return;
+  r.y = e.clientY;
+  if (r.kind === 'press'){ if (Math.hypot(e.clientX - r.x0, e.clientY - r.y0) > 8){ clearTimeout(r.timer); RS = null; } return; }   // Scrollen
+  dragRow(r);
+}, { passive: true });
+window.addEventListener('pointerup', e => endRow(e.pointerId, false));
+window.addEventListener('pointercancel', e => endRow(e.pointerId, true));
+// Sicherheitsnetz wie bei den Gesten der Woche: letzter Finger weg, aber kein pointerup
+for (const [ev, cancel] of [['touchend', false], ['touchcancel', true]]) document.addEventListener(ev, e => {
+  const r = RS; if (!r || r.pt !== 'touch' || e.touches.length) return;
+  setTimeout(() => { if (RS === r) endRow(r.pid, cancel); }, 120);
+}, { passive: true });
+// Beim Ziehen darf nichts scrollen
+document.addEventListener('touchmove', e => { if (RS && RS.kind === 'drag' && e.cancelable) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (RS || e.target.closest('.tdr, .srt')) e.preventDefault(); });

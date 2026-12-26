@@ -1,5 +1,5 @@
-const APP = 'Schedule', APP_VERSION = '4.2.0';
-const KEY = 'sp.data.v1', DATA_V = 6;   // Speicher-Schlüssel bleibt, damit alte Daten gefunden werden
+const APP = 'Schedule', APP_VERSION = '4.3.0';
+const KEY = 'sp.data.v1', DATA_V = 7;   // Speicher-Schlüssel bleibt, damit alte Daten gefunden werden
 /*@@ICONS@@*/
 IC.redo = `<g transform="matrix(-1 0 0 1 512 0)">${IC.undo}</g>`;   // Wiederholen = gespiegeltes Rückgängig
 IC.expand = '<path d="M432 320v112H320M421.8 421.8L304 304M80 192V80h112M90.2 90.2L208 208M320 80h112v112M421.8 90.2L304 208M192 432H80V320M90.2 421.8L208 304" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/>';
@@ -174,10 +174,13 @@ function daysLabel(days){
 // chk[Datum][Termin-Id][To-Do-Id] = 1 (abgehakte wiederkehrende To-Dos)
 // rto[Datum][Termin-Id][To-Do-Id] = { t: anderer Text, x: 1 = an diesem Tag entfernt } (wiederkehrende To-Dos nur für einen Tag ändern)
 // rev[Montag] = Wochenbewertung aus 3.2 (wird nur aufbewahrt, nicht mehr angezeigt)
-// todos[].prio = 0 keine, 1 niedrig, 2 mittel, 3 hoch, flag = 1 markiert, due = Datum der Deadline, dueT = Uhrzeit (sonst Tagesende).
+// todos[].prio = 1 priorisiert (seit v7 nur noch an/aus, früher 0–3 plus Markierung), due = Datum der Deadline, dueT = Uhrzeit (sonst Tagesende).
+// ord[Datum][Termin-Id] = ['t:id', 'r:id', …] eigene Reihenfolge der To-Dos in einem Termin (gedrückt halten und ziehen)
+// log = erledigte To-Dos der letzten Wochen für die Wochenübersicht: [{ t: Titel, at: ms, k: Datum des Termins, b: Blocker, c: Farbe, i: Symbol, r: 1 = wiederkehrend, o: Termin-Id, id }]
 // Erledigte To-Dos werden gelöscht und nur gezählt: stat = { n: insgesamt erledigt, d: { Datum: erledigt an diesem Tag } }
 // tpl = eigene Blocker zum schnellen Einsetzen in der Woche (nicht in der Master-Woche): { id, title, desc, color, icon, dur, at }
 const FIELDS = ['title','desc','start','end','color','icon'];
+const LOG_MAX = 600;   // höchstens so viele erledigte To-Dos im Protokoll (log)
 const LEADS = [0, 5, 10, 15, 30], SNAPS = [5, 10, 15, 30], DURS = [15, 30, 45, 60, 90, 120];
 // Mitteilungen: Töne (Dateien in www/sounds) und Vorlauf vor einer Deadline in Minuten
 const TONES = ['std', 'glocke', 'kristall', 'aufwaerts', 'sanft', 'puls', 'tropfen', 'fanfare', 'none'];
@@ -187,7 +190,7 @@ const DAY_S = [0, 4, 5, 6, 7, 8, 9, 10], DAY_E = [18, 19, 20, 21, 22, 23, 24];
 // dl = Deadlines (dlL = wie lange vorher, dlP = nur wichtige), day = Tagesüberblick um dayT, exp = vor dem Ablauf der App
 const defPush = () => ({ on: 0, url: '', lead: 0, exp: 0, snd: 'std', off: [], x: 1, td: 0, tds: 'std', dl: 0, dlL: [60, 0], dlP: 0, dls: 'kristall', day: 0, dayT: '07:30', days: 'sanft' });
 const defSet = () => ({ theme: 'auto', lang: 'auto', clock: 'auto', ws: 1, snap: 15, dur: 60, dayS: 7, dayE: 23, push: defPush(), tut: 0 });
-const blank = () => ({ v: DATA_V, slots: [], ov: {}, chk: {}, todos: [], rto: {}, rev: {}, stat: { n: 0, d: {} }, tpl: [], set: defSet() });
+const blank = () => ({ v: DATA_V, slots: [], ov: {}, chk: {}, todos: [], rto: {}, rev: {}, stat: { n: 0, d: {} }, tpl: [], ord: {}, log: [], set: defSet() });
 function fixTimes(o){
   if (tmin(o.end) <= tmin(o.start)){ o.end = fmtT(Math.min(tmin(o.start) + 60, DAY_END)); if (tmin(o.end) <= tmin(o.start)) o.start = fmtT(tmin(o.end) - 1); }
 }
@@ -282,7 +285,17 @@ function migrate(d){
     id: String(t.id || uid()), title: t.title.slice(0, 200), note: typeof t.note === 'string' ? t.note : '', done: false, doneAt: null,
     due: isKey(t.due) ? t.due : null, dueT: isKey(t.due) && isTime(t.dueT) ? t.dueT : null,
     at: t.at && isKey(t.at.date) && t.at.slot ? { date: t.at.date, slot: String(t.at.slot) } : null, created: +t.created || Date.now(),
-    prio: [1, 2, 3].includes(+t.prio) ? +t.prio : 0, flag: t.flag ? 1 : 0 }));
+    // v7: Priorität nur noch an oder aus. Jede frühere Stufe und jede Markierung wird zu „priorisiert“
+    prio: [1, 2, 3].includes(+t.prio) || t.flag ? 1 : 0 }));
+  if (d.ord && typeof d.ord === 'object') for (const [k, day] of Object.entries(d.ord)){
+    if (!isKey(k) || !day || typeof day !== 'object') continue;
+    const n = {};
+    for (const [oid, l] of Object.entries(day)) if (Array.isArray(l)){ const v = [...new Set(l.filter(x => typeof x === 'string' && /^[tr]:./.test(x)))].slice(0, 200); if (v.length) n[oid] = v; }
+    if (Object.keys(n).length) out.ord[k] = n;
+  }
+  if (Array.isArray(d.log)) out.log = d.log.filter(x => x && str(x.t) && +x.at > 0 && isKey(x.k)).slice(-LOG_MAX).map(x => ({
+    t: x.t.slice(0, 200), at: +x.at, k: x.k, b: typeof x.b === 'string' ? x.b.slice(0, 80) : '', c: colorOk(x.c) ? x.c : 'gray', i: typeof x.i === 'string' ? x.i : 'time',
+    r: x.r ? 1 : 0, o: typeof x.o === 'string' ? x.o : '', id: typeof x.id === 'string' ? x.id : '' }));
   if (d.rto && typeof d.rto === 'object') for (const [k, day] of Object.entries(d.rto)){
     if (!isKey(k) || !day || typeof day !== 'object') continue;
     const n = {};
@@ -408,19 +421,21 @@ function setRt(k, id, r, v){
 }
 const todosAt = (k, id) => D.todos.filter(t => t.at && t.at.date === k && t.at.slot === id);
 function atOcc(t){ if (!t.at || typeof t.at.date !== "string") return null; const o = findOcc(t.at.date, t.at.slot); return o && !o.skipped ? o : null; }
-const newTodo = (title, at = null, prio = 0, o = {}) => ({ id: uid(), title, note: '', done: false, doneAt: null, due: o.due || null, dueT: o.due && o.dueT || null, at, created: Date.now(), prio, flag: o.flag ? 1 : 0 });
+const newTodo = (title, at = null, prio = 0, o = {}) => ({ id: uid(), title, note: '', done: false, doneAt: null, due: o.due || null, dueT: o.due && o.dueT || null, at, created: Date.now(), prio: prio ? 1 : 0 });
 // Deadline als Zeitpunkt (ms). Ohne Uhrzeit gilt das Ende des Tages.
 const dueAt = t => t && t.due ? atMs(t.due, t.dueT ? tmin(t.dueT) : DAY_END) : 0;
 const atMs = (k, m) => { const d = pd(k); d.setHours(0, 0, 0, 0); return d.getTime() + m * 60000; };
-// Wie wichtig ein To-Do ist: Priorität, Markierung und wie nah die Deadline ist (überfällig zuerst)
+// Wie wichtig ein To-Do ist: priorisiert und wie nah die Deadline ist (überfällig zuerst)
 function imp(t, now = Date.now()){
-  let s = (t.prio || 0) * 10 + (t.flag ? 15 : 0);
+  let s = t.prio ? 25 : 0;
   const d = dueAt(t);
   if (d){ const h = (d - now) / 36e5; s += h < 0 ? 100 : h < 24 ? 40 : h < 72 ? 20 : h < 168 ? 8 : 2; }
   return s;
 }
 const byImp = (a, b, now = Date.now()) => imp(b, now) - imp(a, now) || (dueAt(a) || 9e15) - (dueAt(b) || 9e15) || a.created - b.created;
-const important = t => t.flag || (t.prio || 0) >= 2;
+// Seit 4.3: „wichtig“ heißt priorisiert. Ein Blocker bekommt ein Ausrufezeichen, wenn ein To-Do priorisiert ist oder eine Deadline hat.
+const important = t => !!t.prio;
+const marked = t => !!(t.prio || t.due);
 // Offene To-Dos, deren Deadline an diesem Tag in [s, e) liegt (Minuten). Ohne Uhrzeit: nur wenn e das Tagesende erreicht.
 function dlsIn(k, s, e){
   return D.todos.filter(t => { if (t.due !== k) return false; const m = t.dueT ? tmin(t.dueT) : DAY_END; return m >= s && (m < e || (m === DAY_END && e >= DAY_END)); })
@@ -452,15 +467,28 @@ function statAddTo(st, n, k){
 // Einmaliges To-Do erledigt: Es wird gelöscht und nur gezählt
 function finishTodo(id){
   const i = D.todos.findIndex(t => t.id === id); if (i < 0) return false;
+  const t = D.todos[i], o = atOcc(t);
+  logDone({ t: t.title, k: o ? o.date : today(), o: o ? o.id : '', id: t.id, b: o ? o.title : '', c: o ? o.color : 'gray', i: o ? o.icon : 'check', r: 0 });
   D.todos.splice(i, 1); statAddTo(D.stat, 1, today()); return true;
 }
+// Erledigtes für die Wochenübersicht merken (die To-Dos selbst werden gelöscht, nur gezählt)
+function logDone(x){ D.log.push({ ...x, at: Date.now() }); if (D.log.length > LOG_MAX) D.log.splice(0, D.log.length - LOG_MAX); }
 // Wiederkehrendes To-Do abhaken oder den Haken wieder entfernen (mit Zähler)
-function checkRt(k, oid, rid, v){ if (rtDone(k, oid, rid) === !!v) return; setRt(k, oid, rid, v); statAddTo(D.stat, v ? 1 : -1, today()); }
+function checkRt(k, oid, rid, v){
+  if (rtDone(k, oid, rid) === !!v) return;
+  setRt(k, oid, rid, v); statAddTo(D.stat, v ? 1 : -1, today());
+  if (v){ const o = findOcc(k, oid), r = o && (o.rt || []).find(x => x.id === rid), x = rtoOf(k, oid, rid); logDone({ t: (x && x.t) || (r ? r.title : 'To-Do'), k, o: oid, id: rid, b: o ? o.title : '', c: o ? o.color : 'gray', i: o ? o.icon : 'check', r: 1 }); }
+  else { const j = D.log.map((y, n) => [y, n]).reverse().find(([y]) => y.r && y.k === k && y.o === oid && y.id === rid); if (j) D.log.splice(j[1], 1); }
+}
 // Haken und Tagestexte vergangener Tage braucht niemand mehr; die Tageszähler reichen ein Jahr zurück
 function purgeOld(){
   const t = today(), old = addD(t, -400); let ch = false;
   for (const m of [D.chk, D.rto]) for (const k of Object.keys(m)) if (k < t){ delete m[k]; ch = true; }
   for (const k of Object.keys(D.stat.d)) if (k < old){ delete D.stat.d[k]; ch = true; }
+  // Reihenfolgen und das Erledigt-Protokoll: nur die letzten Wochen
+  const wk = addD(t, -14), lg = atMs(addD(t, -42), 0);
+  for (const k of Object.keys(D.ord)) if (k < wk){ delete D.ord[k]; ch = true; }
+  const n = D.log.length; D.log = D.log.filter(x => x.at >= lg); if (D.log.length !== n) ch = true;
   return ch;
 }
 const doneIn = days => days.reduce((a, k) => a + (D.stat.d[k] || 0), 0);

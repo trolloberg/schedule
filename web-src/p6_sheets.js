@@ -29,26 +29,29 @@ function openOcc(date, id){
     h += repeatCard(o);
     // Deadlines, die in diesen Termin fallen
     const dl = o.skipped ? [] : dlOf(o);
-    if (dl.length) h += `<div class="gh">Deadlines</div><div class="grp">${dl.map(t => `<button class="cell tap" data-a="otd" data-id="${t.id}"><span class="tile red">${I('flag')}</span><span class="cg"><span class="ct">${prioMark(t.prio)}${esc(t.title)}</span><span class="cs">${dlTime(t)} · ${leftTxt(dueAt(t), Date.now(), true)}</span></span>${CHEV}</button>`).join('')}</div>`;
-    // Jedes To-Do ist direkt beschreibbar: einmalige ändern den Text, wiederkehrende nur für diesen Tag
+    if (dl.length) h += `<div class="gh">Deadlines</div><div class="grp">${dl.map(t => `<button class="cell tap" data-a="otd" data-id="${t.id}"><span class="tile gray">${I('alarm')}</span><span class="cg"><span class="ct">${impMark(t)}${esc(t.title)}</span><span class="cs">${dlTime(t)} · ${leftTxt(dueAt(t), Date.now(), true)}</span></span>${CHEV}</button>`).join('')}</div>`;
+    // Jedes To-Do ist beschreibbar (antippen): einmalige ändern den Text, wiederkehrende nur für diesen Tag.
+    // Gedrückt halten und ziehen ändert die Reihenfolge (seit 4.3).
     h += `<div class="gh">To-Dos</div><div class="grp tdo ${cc(o.color)}">`;
-    h += items.map(it => `<div class="cell"><button class="ck${it.done ? ' on' : ''}" data-a="tg" data-k="${it.kind}" data-id="${esc(it.id)}" aria-label="${L('Erledigt', 'Done')}">${I('check', 'cm')}</button>${prioMark(it.prio)}`
+    h += items.map(it => `<div class="cell tdr" data-a="tedit" data-key="${esc(itemKey(it))}"><button class="ck${it.done ? ' on' : ''}" data-a="tg" data-k="${it.kind}" data-id="${esc(it.id)}" aria-label="${L('Erledigt', 'Done')}">${I('check', 'cm')}</button>${impMark(it)}`
       + `<input class="fi tdi${it.done ? ' dn' : ''}" name="${it.kind}:${esc(it.id)}" value="${esc(it.title)}" maxlength="200" autocomplete="off" enterkeyhint="done" data-enter="blur" aria-label="${L('To-Do', 'To-do')}">`
       + (it.kind === 'r' ? `<span class="rpi${it.ch ? ' ch' : ''}" title="${it.ch ? L('Nur an diesem Tag geändert', 'Changed for this day only') : L('Bei jedem Termin', 'Every time')}">${I('repeat')}</span>` : '')
       + `<button class="ib" data-a="tmore" data-k="${it.kind}" data-id="${esc(it.id)}" aria-label="${L('Mehr', 'More')}">${I('more')}</button></div>`).join('');
     const hid = (o.rt || []).filter(r => { const x = rtoOf(date, id, r.id); return x && x.x; }).length;
     if (hid) h += `<button class="cell tap" data-a="rtBack"><span class="cg muted">${L(hid === 1 ? '1 wiederkehrendes To-Do ist hier entfernt' : `${hid} wiederkehrende To-Dos sind hier entfernt`, hid === 1 ? '1 recurring to-do removed here' : `${hid} recurring to-dos removed here`)}</span><span class="nb">${L('Zurückholen', 'Restore')}</span></button>`;
-    if (!o.skipped) h += `<button class="cell tap tint" data-a="addTd">${I('plus')}<span class="cg">${L('To-Do hinzufügen', 'Add to-do')}</span></button>`;
+    // Neues To-Do direkt hier schreiben: Das Feld ist immer leer und wird nach jedem Hinzufügen geleert.
+    // Der Knopf daneben öffnet die Auswahl (bestehendes To-Do zuordnen oder „bei jedem Termin“).
+    if (!o.skipped) h += `<div class="cell tnew"><span class="tile sm green">${I('plus')}</span><input class="fi" name="tnew" value="" placeholder="${L('Neues To-Do', 'New to-do')}" maxlength="200" autocomplete="off" writingsuggestions="false" enterkeyhint="done" data-enter="addNew"><button class="nb" data-a="addNew">${L('Hinzufügen', 'Add')}</button><button class="ib" data-a="addTd" aria-label="${L('To-Do auswählen oder bei jedem Termin', 'Pick a to-do or add it every time')}">${I('list')}</button></div>`;
     else if (!items.length) h += `<div class="cell"><span class="cg muted">${L('Keine To-Dos', 'No to-dos')}</span></div>`;
     h += `</div>`;
-    if (items.length) h += `<div class="gf">${L('Text antippen zum Ändern. Wiederkehrende To-Dos ändern sich dabei nur für diesen Tag.', 'Tap the text to change it. Recurring to-dos only change for this day.')}</div>`;
+    if (items.length) h += `<div class="gf">${L(`Antippen zum Ändern, gedrückt halten und ziehen zum Sortieren. Wiederkehrende To-Dos ändern sich nur für diesen Tag. ${I('list', 'xs')} wählt ein bestehendes To-Do oder legt eines für jeden Termin an.`, `Tap to change, press and hold, then drag to reorder. Recurring to-dos only change for this day. ${I('list', 'xs')} picks an existing to-do or adds one for every time.`)}</div>`;
     h += `<div class="mt"><button class="abtn tint" data-a="edit">${I('pencil')}${L('Bearbeiten', 'Edit')}</button>`;
     h += o.skipped ? `<button class="abtn soft" data-a="unskip">${I('undo')}${L('Wieder einplanen', 'Plan again')}</button>` : `<button class="abtn red" data-a="skip">${I('skip')}${L('An diesem Tag ausfallen lassen', 'Skip on this day')}</button>`;
     return h + `</div>`;
   };
   const first = body(); if (first === null) return;
   const upd = () => { save(); refreshAll(); };
-  const S = sheet({ float: true, body: first, onInput: (name, v, el, ev) => { if (ev === 'change') editItem(name, v, el); }, on: {
+  const S = sheet({ float: true, body: first, onInput: (name, v, el, ev) => { if (ev === 'change' && name !== 'tnew') editItem(name, v, el); }, on: {
     edit: () => slotEditor({ mode: 'occ', date, id }),
     skip: () => {
       const o = findOcc(date, id); if (!o) return;
@@ -63,8 +66,29 @@ function openOcc(date, id){
     tmore: el => itemMenu(el),
     rtBack: () => { const m = D.rto[date] && D.rto[date][id]; if (m) for (const rid of Object.keys(m)) setRto(date, id, rid, { x: 0 }); upd(); },
     addTd: () => todoPicker(date, id),
+    addNew: () => {
+      const inp = $('[name=tnew]', S.el); if (!inp) return;
+      const v = inp.value.trim();
+      inp.value = '';
+      if (!v){ inp.focus(); return; }
+      const o = findOcc(date, id); if (!o || o.skipped) return;
+      D.todos.push(newTodo(v.slice(0, 200), { date, slot: id }));
+      const ord = D.ord[date] && D.ord[date][id]; if (ord) setOrder(date, id, todoItems(o).map(itemKey));
+      save(); refreshAll();
+      const n = $('[name=tnew]', S.el); if (n){ n.value = ''; n.focus(); }
+      haptic('ok');
+    },
+    tedit: el => editRow(el),
     otd: el => todoSheet(el.dataset.id)
   } });
+  // Antippen einer Zeile: Text bearbeiten. Ohne das ist das Feld nicht direkt antippbar, damit gedrückt halten die Zeile anhebt.
+  function editRow(row){
+    const i = row && row.querySelector('.tdi'); if (!i) return;
+    row.classList.add('ed'); i.focus();
+    try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {}
+  }
+  S.el.addEventListener('focusout', e => { const r = e.target.closest && e.target.closest('.tdr'); if (r) r.classList.remove('ed'); });
+  sortable(S.el, { list: '.tdo', row: '.tdr', skip: '.ck, .ib', drop: (l, keys) => { setOrder(date, id, keys); upd(); } });
   // Text übernehmen, sobald das Feld verlassen wird. Das Sheet wird dabei nicht neu gezeichnet,
   // damit ein Tippen auf einen anderen Knopf im selben Moment nicht verloren geht.
   function editItem(name, v, el){
@@ -85,7 +109,7 @@ function openOcc(date, id){
     }
     save(); render();
   }
-  const focusItem = (kind, iid) => { const i = S.el.querySelector(`input[name="${kind}:${CSS.escape(iid)}"]`); if (i){ i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {} } };
+  const focusItem = (kind, iid) => { const i = S.el.querySelector(`input[name="${kind}:${CSS.escape(iid)}"]`); if (i) editRow(i.closest('.tdr')); };
   // „…“ an einem To-Do: ändern, auslagern (neu zuordnen oder in die Übersicht), Priorität, löschen
   function itemMenu(el){
     const kind = el.dataset.k, iid = el.dataset.id, o = findOcc(date, id); if (!o) return;
@@ -98,7 +122,7 @@ function openOcc(date, id){
     };
     const items = [{ label: kind === 'r' ? L('Nur hier umbenennen', 'Rename here only') : L('Umbenennen', 'Rename'), icon: 'pencil', fn: () => focusItem(kind, iid) }];
     if (kind === 'r'){ const x = rtoOf(date, id, iid); if (x && x.t) items.push({ label: L('Original-Text zurück', 'Restore original text'), icon: 'undo', fn: () => { setRto(date, id, iid, { t: null }); upd(); } }); }
-    if (kind === 't'){ const t = D.todos.find(x => x.id === iid); items.push({ label: L('Priorität', 'Priority'), icon: 'flag', fn: () => popMenu({ anchor: el, items: PRIO().map(([p, l]) => ({ label: l, check: (t.prio || 0) === p, fn: () => { const tt = D.todos.find(x => x.id === iid); if (tt){ tt.prio = p; upd(); } } })) }) }); }
+    if (kind === 't'){ const t = D.todos.find(x => x.id === iid); if (t) items.push({ label: t.prio ? L('Nicht mehr priorisieren', 'Remove priority') : L('Priorisieren', 'Prioritize'), icon: 'flash', fn: () => { const tt = D.todos.find(x => x.id === iid); if (tt){ tt.prio = tt.prio ? 0 : 1; upd(); } } }); }
     items.push('-',
       { label: L('Auslagern und neu zuordnen', 'Move out and reassign'), icon: 'wstart', fn: () => out(tid => { closeSheets(); startAssign(tid); }) },
       { label: L('Auslagern in die Übersicht', 'Move out to the list'), icon: 'share', fn: () => out(() => toast(L('Liegt jetzt in der To-Do-Übersicht', 'Now in your to-do list'))) },
@@ -137,7 +161,7 @@ function slotEditor(cfg){
     const k = cfg.day || null, wd = k ? wdOf(k) : wdOf(today());
     const busy = (k ? occ(k).filter(x => !x.skipped) : D.slots.filter(s => s.days.includes(wd))).map(x => [tmin(x.start), tmin(x.end)]);
     let from = Math.max(dayS(), 8 * 60); if (k && k === today()) from = Math.max(from, Math.ceil((nowMin() + 1) / 15) * 15);
-    st = freeStart(busy, Math.min(from, DAY_END - dur), dur);
+    st = cfg.at != null ? clamp(cfg.at, 0, DAY_END - dur) : freeStart(busy, Math.min(from, DAY_END - dur), dur);   // at = angetippte Uhrzeit
   }
   const f = src ? { title: src.title, desc: src.desc || '', start: src.start, end: src.end, color: src.color, icon: src.icon, days: base ? [...base.days] : [], rt: base ? clone(base.rt || []) : [], auto: false }
     : { title: '', desc: '', start: fmtT(st), end: fmtT(Math.min(st + dur, DAY_END)), color: NEW_COLORS[D.slots.length % NEW_COLORS.length], icon: 'time', days: [wdOf(cfg.day || today())], rt: [], auto: true };
@@ -164,7 +188,7 @@ function slotEditor(cfg){
       h += `<div class="gh">${L('Wiederholen', 'Repeat')}</div><div class="grp"><div class="days">${wdOrder().map(d => `<button class="${f.days.includes(d) ? 'on' : ''}" data-a="day" data-v="${d}" aria-label="${WD_L()[d - 1]}">${WD_S()[d - 1]}</button>`).join('')}</div>`
         + `<div class="presets"><button data-a="preset" data-v="1,2,3,4,5">${L('Mo–Fr', 'Mon–Fri')}</button><button data-a="preset" data-v="6,7">${L('Wochenende', 'Weekends')}</button><button data-a="preset" data-v="1,2,3,4,5,6,7">${L('Täglich', 'Daily')}</button></div></div>`;
       h += `<div class="gh">${L('To-Dos bei jedem Termin', 'To-dos every time')}</div><div class="grp">${f.rt.map((r, i) => `<div class="cell"><span class="ck dash"></span><input class="fi" name="rt${i}" value="${esc(r.title)}" maxlength="200" autocomplete="off"><button class="ib" data-a="delRt" data-i="${i}" aria-label="${L('Entfernen', 'Remove')}">${I('x')}</button></div>`).join('')}`
-        + `<div class="cell"><span class="tile sm green">${I('plus')}</span><input class="fi" name="nrt" value="${esc(f.nrt)}" placeholder="${L('Neues To-Do, z. B. Tasche packen', 'New to-do, e.g. pack your bag')}" maxlength="200" autocomplete="off" enterkeyhint="done" data-enter="addRt"><button class="nb" data-a="addRt">${L('Hinzufügen', 'Add')}</button></div></div>`
+        + `<div class="cell"><span class="tile sm green">${I('plus')}</span><input class="fi" name="nrt" value="${esc(f.nrt)}" placeholder="${L('Neues To-Do, z. B. Tasche packen', 'New to-do, e.g. pack your bag')}" maxlength="200" autocomplete="off" writingsuggestions="false" enterkeyhint="done" data-enter="addRt"><button class="nb" data-a="addRt">${L('Hinzufügen', 'Add')}</button></div></div>`
         + `<div class="gf">${L('Erscheinen bei jedem Termin dieses Blockers zum Abhaken.', 'They show up every time this block happens, ready to check off.')}</div>`;
     }
     if (mode === 'occ' && o.edited) h += `<div class="mt"><button class="abtn soft" data-a="reset">${I('undo')}${L('Auf Master-Woche zurücksetzen', 'Reset to master week')}</button></div>`;
@@ -282,26 +306,25 @@ function rangeSkipSheet(){
 
 function todoSheet(id){
   const t = D.todos.find(x => x.id === id); if (!t) return;
-  const f = { title: t.title, note: t.note, due: t.due, dueT: t.dueT || null, at: t.at ? { ...t.at } : null, prio: t.prio || 0, flag: t.flag ? 1 : 0 };
+  const f = { title: t.title, note: t.note, due: t.due, dueT: t.dueT || null, at: t.at ? { ...t.at } : null, prio: t.prio ? 1 : 0 };
   const body = () => {
     const o = f.at ? (() => { const x = findOcc(f.at.date, f.at.slot); return x && !x.skipped ? x : null; })() : null;
     return `<div class="grp" style="margin-top:4px"><div class="cell"><input class="fi" name="title" value="${esc(f.title)}" placeholder="${L('Titel', 'Title')}" maxlength="200" autocomplete="off"></div><div class="cell" style="align-items:flex-start"><textarea class="fi" name="note" placeholder="${L('Notiz', 'Note')}" maxlength="4000" style="min-height:80px">${esc(f.note)}</textarea></div></div>
-    <div class="gh">${L('Priorität', 'Priority')}</div><div class="seg">${PRIO().map(([p, l]) => `<button class="${f.prio === p ? 'on' : ''}" data-a="prio" data-v="${p}">${p ? `<span class="prio p${p}">${'!'.repeat(p)}</span> ` : ''}${l}</button>`).join('')}</div>
-    <div class="grp mt"><div class="cell"><span class="tile orange">${I('flag')}</span><span class="cg">${L('Markieren', 'Flag')}<span class="cs">${L('Besonders wichtig, steht immer oben', 'Extra important, always on top')}</span></span><button class="sw${f.flag ? ' on' : ''}" data-a="flag" role="switch" aria-checked="${!!f.flag}" aria-label="${L('Markieren', 'Flag')}"></button></div></div>
+    <div class="grp mt"><div class="cell"><span class="tile orange">${I('flash')}</span><span class="cg">${L('Priorisieren', 'Prioritize')}<span class="cs">${L('Bekommt ein „!“ und steht weiter oben', 'Gets a “!” and moves up the list')}</span></span><button class="sw${f.prio ? ' on' : ''}" data-a="prio" role="switch" aria-checked="${!!f.prio}" aria-label="${L('Priorisieren', 'Prioritize')}"></button></div></div>
     <div class="gh">${L('Planung', 'Planning')}</div><div class="grp">
       <button class="cell tap" data-a="pick">${o ? tile(o) : `<span class="tile">${I('wstart')}</span>`}<span class="cg"><span class="ct">${L('Blocker', 'Block')}</span><span class="cs${f.at && !o ? ' warn' : ''}">${o ? `${rel(o.date)} · ${fT(o.start)} · ${esc(o.title)}` : f.at ? L('Fällt aus, neu wählen', 'Skipped, choose again') : L('Noch keiner', 'None yet')}</span></span>${CHEV}</button>
       ${f.at ? `<button class="cell tap tint" data-a="unpick"><span class="cg">${L('Vom Blocker lösen', 'Remove from block')}</span></button>` : ''}
       <div class="cell"><span class="tile red">${I('alarm')}</span><span class="cg">Deadline</span><input type="date" name="due" value="${f.due || ''}">${f.due ? `<button class="ib" data-a="nodue" aria-label="${L('Deadline entfernen', 'Remove deadline')}">${I('x')}</button>` : ''}</div>
       ${f.due ? `<div class="cell"><span class="tile red">${I('time')}</span><span class="cg">${L('Uhrzeit', 'Time')}<span class="cs">${f.dueT ? leftTxt(atMs(f.due, tmin(f.dueT))) : L('Ohne Uhrzeit: bis Tagesende', 'No time: by the end of the day')}</span></span><input type="time" name="dueT" value="${f.dueT || ''}"></div>` : ''}
     </div>
-    <div class="gf">${L('Mit Blocker erscheint das To-Do genau dort zum Abhaken. Eine Deadline heißt: bis zu diesem Zeitpunkt erledigen. Der Blocker zu dieser Zeit bekommt eine rote Fahne.', 'With a block, the to-do shows up right there to check off. A deadline means: done by this time. The block at that time gets a red flag.')}</div>
+    <div class="gf">${L('Mit Blocker erscheint das To-Do genau dort zum Abhaken. Eine Deadline heißt: bis zu diesem Zeitpunkt erledigen. Priorisierte To-Dos und To-Dos mit Deadline bekommen ein „!“, ihr Blocker in der Woche auch.', 'With a block, the to-do shows up right there to check off. A deadline means: done by this time. Prioritized to-dos and to-dos with a deadline get a “!”, and so does their block in the week.')}</div>
     <div class="mt"><button class="abtn tint" data-a="done">${I('check')}${L('Erledigt', 'Done')}</button><button class="abtn red" data-a="del">${I('trash')}${L('To-Do löschen', 'Delete to-do')}</button></div>`;
   };
   // Übernehmen (ohne zu schließen). false = Titel fehlt
   const commit = () => {
     const title = f.title.trim(); if (!title){ toast(L('Bitte gib einen Titel ein.', 'Please enter a title.')); return false; }
     const live = D.todos.find(x => x.id === id); if (!live) return null;
-    Object.assign(live, { title: title.slice(0, 200), note: f.note.replace(/\s+$/, ''), due: f.due, dueT: f.due && isTime(f.dueT) ? f.dueT : null, at: f.at, prio: f.prio, flag: f.flag });
+    Object.assign(live, { title: title.slice(0, 200), note: f.note.replace(/\s+$/, ''), due: f.due, dueT: f.due && isTime(f.dueT) ? f.dueT : null, at: f.at, prio: f.prio ? 1 : 0 });
     save(); return true;
   };
   const S = sheet({ title: 'To-Do', body: body(),
@@ -316,9 +339,8 @@ function todoSheet(id){
       pick: () => { const r = commit(); if (r === false) return; closeSheets(); if (r) startAssign(id); else refreshAll(); },
       unpick: () => { f.at = null; S.set(body()); },
       nodue: () => { f.due = null; f.dueT = null; S.set(body()); },
-      flag: () => { f.flag = f.flag ? 0 : 1; S.set(body()); },
       done: () => { if (commit() === false) return; S.close(); doneTodo(id); },
-      prio: el => { f.prio = +el.dataset.v; S.set(body()); },
+      prio: () => { f.prio = f.prio ? 0 : 1; S.set(body()); },
       del: () => { S.close(); withUndo(L('To-Do gelöscht', 'To-do deleted'), () => { D.todos = D.todos.filter(x => x.id !== id); }); }
     } });
 }
@@ -360,7 +382,7 @@ function todoPicker(date, id){
     let h = '';
     if (base) h += `<div class="seg" style="margin-top:4px"><button class="${every ? '' : 'on'}" data-a="ev" data-v="0">${L('Nur dieses Mal', 'Just this time')}</button><button class="${every ? 'on' : ''}" data-a="ev" data-v="1">${L('Bei jedem Termin', 'Every time')}</button></div>`
       + `<div class="gf">${every ? L(`Erscheint ab jetzt bei jedem Termin von ${q(base.title)}.`, `Shows up every time ${q(base.title)} happens.`) : L(`Nur ${when} bei ${q(o0.title)}.`, `Only ${when} at ${q(o0.title)}.`)}</div>`;
-    h += `<div class="grp" style="margin-top:${base ? 14 : 4}px"><div class="cell"><span class="ck dash"></span><input class="fi" name="nt" value="${esc(draft)}" placeholder="${L('Neues To-Do', 'New to-do')}" maxlength="200" autocomplete="off" enterkeyhint="done" data-enter="add"><button class="nb" data-a="add">${L('Hinzufügen', 'Add')}</button></div></div>`;
+    h += `<div class="grp" style="margin-top:${base ? 14 : 4}px"><div class="cell"><span class="ck dash"></span><input class="fi" name="nt" value="${esc(draft)}" placeholder="${L('Neues To-Do', 'New to-do')}" maxlength="200" autocomplete="off" writingsuggestions="false" enterkeyhint="done" data-enter="add"><button class="nb" data-a="add">${L('Hinzufügen', 'Add')}</button></div></div>`;
     if (!every && open.length) h += `<div class="gh">${L('Offene To-Dos', 'Open to-dos')}</div><div class="grp">${open.map(t => { const o = atOcc(t); return `<button class="cell tap" data-a="pick" data-id="${t.id}"><span class="cg"><span class="ct">${esc(t.title)}</span>${o ? `<span class="cs">${L('Bisher', 'Currently')}: ${rel(o.date)} · ${fT(o.start)} ${esc(o.title)}</span>` : ''}</span><span class="tile sm green">${I('plus')}</span></button>`; }).join('')}</div><div class="gf">${L('Antippen, um das To-Do diesem Blocker zuzuordnen.', 'Tap to assign the to-do to this block.')}</div>`;
     else if (every && base.rt.length) h += `<div class="gh">${L('Schon dabei', 'Already there')}</div><div class="grp">${base.rt.map(r => `<div class="cell"><span class="ck dash"></span><span class="cg">${esc(r.title)}</span><span class="ib">${I('repeat')}</span></div>`).join('')}</div>`;
     return h;

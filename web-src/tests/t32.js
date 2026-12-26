@@ -41,7 +41,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await p.evaluate(v => { localStorage.clear(); localStorage.setItem('sp.data.v1', JSON.stringify(v)); }, v3);
   await p.reload(); await W(700);
   let d = await D();
-  ok(d.v === 6, 'Daten auf v6 gehoben', d.v);
+  ok(d.v === 7, 'Daten auf v7 gehoben', d.v);
   const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
   ok(canon(d.slots) === canon(v3.slots), 'Master-Woche bleibt inhaltlich gleich', JSON.stringify(d.slots));
   ok(d.todos[0].prio === 0 && d.rto && d.rev, 'neue Felder ergänzt');
@@ -122,7 +122,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   // Menü: Auslagern in die Übersicht
   await tap(`.sheet.float [data-a="tmore"][data-id="${tid}"]`, 400);
   const menuTxt = await p.locator('.layer.pl .pop').innerText();
-  ok(/Auslagern und neu zuordnen/.test(menuTxt) && /Auslagern in die Übersicht/.test(menuTxt) && /Löschen/.test(menuTxt) && /Priorität/.test(menuTxt), 'Menü mit Auslagern und Löschen', menuTxt);
+  ok(/Auslagern und neu zuordnen/.test(menuTxt) && /Auslagern in die Übersicht/.test(menuTxt) && /Löschen/.test(menuTxt) && /Priorisieren/.test(menuTxt), 'Menü mit Auslagern und Löschen', menuTxt);
   await p.click('.layer.pl .pop button:has-text("Auslagern in die Übersicht")'); await W(400);
   ok((await D()).todos.find(t => t.id === tid).at === null, 'Auslagern: To-Do liegt in der Übersicht');
   // Wieder zuordnen und dann wirklich löschen
@@ -183,20 +183,20 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   let pt;
   /* ---------- 5: To-Dos nach Woche und Priorität ---------- */
   await p.evaluate(([t, n]) => {
-    D.todos.push(newTodo('Wichtig', { date: t, slot: 'l1' }, 3), newTodo('Unwichtig', { date: t, slot: 'a1' }, 1), newTodo('Nächste', { date: n, slot: 'l1' }, 0), newTodo('Lose hoch', null, 2));
+    D.todos.push(newTodo('Wichtig', { date: t, slot: 'l1' }, 3), newTodo('Unwichtig', { date: t, slot: 'a1' }, 0), newTodo('Nächste', { date: n, slot: 'l1' }, 0), newTodo('Lose hoch', null, 2));
     save(); render();
   }, [fri, await p.evaluate(f => addD(f, 7), fri)]); await W(300);
   pt = await p.locator('#tdl').innerText();
   const iW = pt.indexOf('Wichtig'), iU = pt.indexOf('Unwichtig'), iN = pt.indexOf('Nächste'), iD = pt.indexOf('DIESE WOCHE'), iNW = pt.indexOf('NÄCHSTE WOCHE'), iO = pt.indexOf('OHNE BLOCKER');
   ok(iD >= 0 && iNW > iD && iO > iNW, 'Gruppen: diese Woche, nächste Woche, ohne Blocker', pt);
   ok(iW < iU && iW > iD && iN > iNW, 'innerhalb der Woche nach Priorität', pt);
-  ok((await p.locator('#tdl .prio.p3').count()) >= 1, 'Priorität sichtbar');
-  // Priorität im To-Do-Blatt setzen
+  ok((await p.locator('#tdl .prio').count()) >= 1, 'Priorität sichtbar (ein „!“)');
+  // Priorisieren im To-Do-Blatt (seit 4.3 ein Schalter)
   const lid = await p.evaluate(() => D.todos.find(t => t.title === 'Unwichtig').id);
   await tap(`[data-a="openTodo"][data-id="${lid}"]`, 600);
-  await tap(`${top} [data-a="prio"][data-v="3"]`, 250);
+  await tap(`${top} [data-a="prio"]`, 250);
   await tap(`${top} [data-a="_right"]`, 600);
-  ok((await D()).todos.find(t => t.id === lid).prio === 3, 'Priorität im To-Do gesetzt');
+  ok((await D()).todos.find(t => t.id === lid).prio === 1, 'Priorisiert im To-Do gesetzt');
   await p.screenshot({ path: SH + 'v32-todos.png' });
 
   /* ---------- 8: Bearbeiten-Modus nimmt Tagestexte mit ---------- */

@@ -1,16 +1,26 @@
 
 /* ---------- Heute (nur der heutige Tag, als Zeitstrahl) ---------- */
-// To-Dos eines Termins: erst die wiederkehrenden (mit Änderungen nur für diesen Tag), dann die einmaligen nach Priorität
+// To-Dos eines Termins: erst die wiederkehrenden (mit Änderungen nur für diesen Tag), dann die einmaligen, priorisierte zuerst.
+// Seit 4.3 gibt es eine eigene Reihenfolge pro Termin (gedrückt halten und ziehen). Neue To-Dos kommen dann ans Ende.
+const itemKey = it => `${it.kind}:${it.id}`;
 function todoItems(o){
-  const ov = D.rto[o.date] && D.rto[o.date][o.id], out = [];
+  const ov = D.rto[o.date] && D.rto[o.date][o.id];
+  let out = [];
   for (const r of (o.rt || [])){
     const x = ov && ov[r.id]; if (x && x.x) continue;
-    out.push({ kind: 'r', id: r.id, title: x && x.t ? x.t : r.title, base: r.title, ch: !!(x && x.t), done: rtDone(o.date, o.id, r.id), prio: 0 });
+    out.push({ kind: 'r', id: r.id, title: x && x.t ? x.t : r.title, base: r.title, ch: !!(x && x.t), done: rtDone(o.date, o.id, r.id), prio: 0, mk: false });
   }
-  const ts = todosAt(o.date, o.id).sort((a, b) => (b.prio || 0) - (a.prio || 0) || a.created - b.created);
-  for (const t of ts) out.push({ kind: 't', id: t.id, title: t.title, done: t.done, prio: t.prio || 0, flag: t.flag, due: dueAt(t) });
+  const ts = todosAt(o.date, o.id).sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0) || a.created - b.created);
+  for (const t of ts) out.push({ kind: 't', id: t.id, title: t.title, done: t.done, prio: t.prio ? 1 : 0, due: dueAt(t), mk: marked(t) });
+  const ord = D.ord[o.date] && D.ord[o.date][o.id];
+  if (ord){
+    const pos = new Map(ord.map((k, i) => [k, i])), at = (it, i) => pos.has(itemKey(it)) ? pos.get(itemKey(it)) : 1e6 + i;
+    out = out.map((it, i) => [it, at(it, i)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  }
   return out;
 }
+// Reihenfolge der To-Dos in einem Termin merken (keys = ['t:id', 'r:id', …])
+function setOrder(k, oid, keys){ const day = D.ord[k] || (D.ord[k] = {}); day[oid] = keys.slice(0, 200); }
 // Deadlines, die in die Zeit eines Termins fallen (ohne die To-Dos, die ihm ohnehin zugeordnet sind)
 function dlOf(o){
   const s = tmin(o.start), e = tmin(o.end);
@@ -47,8 +57,8 @@ function dayFocus(k, n, st){
       + `<div class="fc"><div class="fcl">${lab}</div><div class="fcd">${fmtLeft(e0 - Date.now())}</div><div class="fcu">${sub}</div></div></div>`
       + (after ? `<div class="fnx">${L('Danach', 'Next')}: ${esc(after.title)} · ${fT(after.start)}</div>` : !cur && f ? '' : `<div class="fnx">${L('Danach ist für heute Schluss', 'Last block today')}</div>`)
       + `<div class="ftd"><div class="fth"><span>${cur ? 'To-Dos' : L(`To-Dos für ${esc(f.title)}`, `To-dos for ${esc(f.title)}`)}</span>${items.length ? `<span>${open ? L(`${open} offen`, `${open} open`) : L('alles erledigt', 'all done')}</span>` : ''}</div>`
-      + dlOf(f).map(t => `<button class="fti fdl" data-a="openTodo" data-id="${t.id}"><span class="bx">${I('flag')}</span><span class="tx">${esc(t.title)}</span><span class="fdt">Deadline ${dlTime(t)}</span></button>`).join('')
-      + items.map(it => `<button class="fti${it.done ? ' dn' : ''}" data-a="tlTodo" data-k="${it.kind}" data-d="${k}" data-o="${esc(f.id)}" data-id="${esc(it.id)}"><span class="bx">${I('check')}</span>${flagMark(it.flag)}${prioMark(it.prio)}<span class="tx">${esc(it.title)}</span>${it.kind === 'r' ? I('repeat', 'rp') : ''}</button>`).join('')
+      + dlOf(f).map(t => `<button class="fti fdl" data-a="openTodo" data-id="${t.id}"><span class="bx">${I('alarm')}</span><span class="tx">${esc(t.title)}</span><span class="fdt">Deadline ${dlTime(t)}</span></button>`).join('')
+      + `<div class="fsort" data-d="${k}" data-o="${esc(f.id)}">` + items.map(it => `<button class="fti srt${it.done ? ' dn' : ''}" data-a="tlTodo" data-k="${it.kind}" data-d="${k}" data-o="${esc(f.id)}" data-id="${esc(it.id)}" data-key="${esc(itemKey(it))}"><span class="bx">${I('check')}</span>${impMark(it)}<span class="tx">${esc(it.title)}</span>${it.kind === 'r' ? I('repeat', 'rp') : ''}</button>`).join('') + `</div>`
       + `<button class="fadd" data-a="fAdd" data-d="${k}" data-o="${esc(f.id)}">${I('plus')}<span>${L('To-Do hinzufügen', 'Add to-do')}</span></button></div>`
       + `<button class="fhint glass" data-a="dayAll">${I('list')}<span>${L('Ganzer Tag', 'Whole day')}</span></button></div>`;
   } else {
@@ -86,6 +96,8 @@ function dayMode(all){
 A.dayAll = () => dayMode(true);
 A.dayFocus = () => dayMode(false);
 A.fAdd = el => todoPicker(el.dataset.d, el.dataset.o);
+// To-Dos im Heute-Vollbild: gedrückt halten und ziehen ändert ihre Reihenfolge im Blocker
+sortable(page, { list: '.fsort', row: '.srt', drop: (l, keys) => { setOrder(l.dataset.d, l.dataset.o, keys); save(); refreshAll(); } });
 function dayAll(k, n, st){
   // Ausgefallene, gelöschte oder ersetzte Blocker tauchen hier nicht auf, auch nicht gestrichelt
   const { cur, nxt, live } = st, list = live, f = cur || nxt;
@@ -97,7 +109,7 @@ function dayAll(k, n, st){
   } else if (live.length) h += `<button class="pin glass c-green" data-a="dayFocus">${`<span class="tile c-green">${I('check')}</span>`}<span class="cg"><span class="ptt">${L('Feierabend', 'All done')}</span><span class="ps">${L(`${live.length} Blocker geschafft`, `${live.length} blocks done`)}</span></span>${I('expand', 'px')}</button>`;
   // Deadlines von heute auf einen Blick
   const dls = dlsIn(k, 0, DAY_END + 1);
-  if (dls.length) h += `<div class="gh">Deadlines</div><div class="grp dlg">${dls.map(t => `<button class="cell tap" data-a="openTodo" data-id="${t.id}"><span class="tile ${dueAt(t) < Date.now() ? 'red' : t.flag || t.prio >= 2 ? 'orange' : 'gray'}">${I('flag')}</span><span class="cg"><span class="ct">${prioMark(t.prio)}${esc(t.title)}</span><span class="cs">${t.dueT ? fT(t.dueT) : L('Heute', 'Today')} · ${leftTxt(dueAt(t), Date.now(), true)}</span></span>${CHEV}</button>`).join('')}</div>`;
+  if (dls.length) h += `<div class="gh">Deadlines</div><div class="grp dlg">${dls.map(t => `<button class="cell tap" data-a="openTodo" data-id="${t.id}"><span class="tile gray">${I('alarm')}</span><span class="cg"><span class="ct">${impMark(t)}${esc(t.title)}</span><span class="cs">${t.dueT ? fT(t.dueT) : L('Heute', 'Today')} · ${leftTxt(dueAt(t), Date.now(), true)}</span></span>${CHEV}</button>`).join('')}</div>`;
   h += `<div class="tl">`;
   if (!list.length) h += `<div class="empty"><b>${L('Heute ist frei', 'Today is free')}</b>${L('Für heute ist nichts geplant.', 'Nothing is planned for today.')}</div>`;
   let prevEnd = null, nowShown = !!cur;
@@ -126,14 +138,14 @@ function tlRow(o, n){
   const now = !o.skipped && s <= n && n < e, past = !o.skipped && e <= n;
   const hgt = Math.round(Math.min(170, Math.max(52, 30 + dur * .42)));
   const items = o.skipped ? [] : todoItems(o), max = 4, dl = o.skipped ? [] : dlOf(o);
-  const tds = dl.map(t => `<button class="dli" data-a="openTodo" data-id="${t.id}"><span class="bx">${I('flag')}</span><span>${esc(t.title)}</span><b>${dlTime(t)}</b></button>`).join('')
-    + items.slice(0, max).map(it => `<button class="${it.done ? 'dn' : ''}" data-a="tlTodo" data-k="${it.kind}" data-d="${o.date}" data-o="${esc(o.id)}" data-id="${esc(it.id)}"><span class="bx">${I('check')}</span>${flagMark(it.flag)}${prioMark(it.prio)}<span>${esc(it.title)}</span>${it.kind === 'r' ? I('repeat', 'rp') : ''}</button>`).join('')
+  const tds = dl.map(t => `<button class="dli" data-a="openTodo" data-id="${t.id}"><span class="bx">${I('alarm')}</span><span>${esc(t.title)}</span><b>${dlTime(t)}</b></button>`).join('')
+    + items.slice(0, max).map(it => `<button class="${it.done ? 'dn' : ''}" data-a="tlTodo" data-k="${it.kind}" data-d="${o.date}" data-o="${esc(o.id)}" data-id="${esc(it.id)}"><span class="bx">${I('check')}</span>${impMark(it)}<span>${esc(it.title)}</span>${it.kind === 'r' ? I('repeat', 'rp') : ''}</button>`).join('')
     + (items.length > max ? `<em>${L(`+ ${items.length - max} weitere`, `+ ${items.length - max} more`)}</em>` : '');
-  const tag = o.skipped ? L('Fällt heute aus', 'Skipped today') : o.extra ? L('Nur heute', 'Today only') : o.edited ? L('Heute geändert', 'Changed today') : '';
+  // Seit 4.3 steht unter dem Blocker nicht mehr, ob er nur heute oder regelmäßig stattfindet (Details zeigt das Antippen)
   return `<div class="tlr ${cc(o.color)}${now ? ' now' : ''}${past ? ' past' : ''}${o.skipped ? ' skip' : ''}" data-a="openOcc" data-d="${o.date}" data-id="${esc(o.id)}" role="button">
     <div class="tlt">${fT(s)}</div>
     <div class="rail"><div class="cap" style="height:${hgt}px">${I(o.icon)}</div></div>
-    <div class="tlb"><div class="tt">${esc(o.title)}</div><div class="ts">${fR(s, e)} · ${fmtDur(dur)}${now ? ` · ${L(`noch ${fmtDur(e - n)}`, `${fmtDur(e - n)} left`)}` : ''}</div>${tag ? `<span class="tag">${tag}</span>` : ''}${tds ? `<div class="tdl">${tds}</div>` : ''}</div>
+    <div class="tlb"><div class="tt">${esc(o.title)}</div><div class="ts">${fR(s, e)} · ${fmtDur(dur)}${now ? ` · ${L(`noch ${fmtDur(e - n)}`, `${fmtDur(e - n)} left`)}` : ''}</div>${tds ? `<div class="tdl">${tds}</div>` : ''}</div>
   </div>`;
 }
 A.openOcc = el => openOcc(el.dataset.d, el.dataset.id);
@@ -174,15 +186,15 @@ VIEWS.week = () => {
   if (!isCur && !ED.on) h += `<button class="gpill sm glass" data-a="weekNow">${L('Diese Woche', 'This week')}</button>`;
   if (!ED.on && !AS && any) h += `<button class="gpill sm glass" data-a="edStart">${L('Bearbeiten', 'Edit')}</button>`;
   h += `</span></div>`;
-  if (ED.on) h += `<div class="edhint">${I('move')}<span>${L('Blocker antippen und ziehen: Er überschreibt, was an der neuen Stelle liegt. Die Griffe ändern die Dauer: Länger überschreibt die Nachbarn bis zur neuen Uhrzeit, kürzer lässt die Zeit frei. Kein anderer Blocker wird verschoben. Mit ＋ setzt du Blocker aus deiner Bibliothek ein. Gilt nur für diese Woche.', 'Tap a block and drag it: it replaces whatever is at the new spot. The handles change the length: longer replaces the neighbours up to the new time, shorter leaves the time free. No other block gets moved. Use ＋ to insert blocks from your library. Applies to this week only.')}</span></div>`;
+  if (ED.on) h += `<div class="edhint">${I('move')}<span>${L('Blocker antippen und ziehen: Er überschreibt, was an der neuen Stelle liegt. 2 Sek. über einem Blocker halten: Er übernimmt genau dessen Zeit. Die Griffe ändern die Dauer: Länger überschreibt die Nachbarn bis zur neuen Uhrzeit, kürzer lässt die Zeit frei. Kein anderer Blocker wird verschoben. Mit ＋ setzt du Blocker aus deiner Bibliothek ein. Gilt nur für diese Woche.', 'Tap a block and drag it: it replaces whatever is at the new spot. Hold it over a block for 2 s: it takes exactly that block’s time. The handles change the length: longer replaces the neighbours up to the new time, shorter leaves the time free. No other block gets moved. Use ＋ to insert blocks from your library. Applies to this week only.')}</span></div>`;
   h += `<div class="wk${ED.on ? ' editing' : ''}" style="--rw:${rw}px"${ED.on ? '' : ' data-swipe="wk"'}><div class="wk-h"><span></span>`;
-  days.forEach(d => { h += `<button class="hd${d === t ? ' today' : ''}" data-a="dayMenu" data-d="${d}">${WD_S()[wdOf(d) - 1]}<b>${pd(d).getDate()}</b>${dayAdjusted(d) ? '<span class="dt"></span>' : ''}${D.todos.some(x => x.due === d && !x.dueT) ? `<span class="hdf">${I('flag')}</span>` : ''}</button>`; });
+  days.forEach(d => { h += `<button class="hd${d === t ? ' today' : ''}" data-a="dayMenu" data-d="${d}">${WD_S()[wdOf(d) - 1]}<b>${pd(d).getDate()}</b>${dayAdjusted(d) ? '<span class="dt"></span>' : ''}</button>`; });
   h += `</div><div class="wk-b" style="height:${Y(H1 * 60) + TOP}px"><div class="wk-t">`;
   for (let hr = H0; hr <= H1; hr++) h += `<span style="top:${Y(hr * 60)}px">${fH(hr)}</span>`;
   h += `</div>`;
   for (let hr = H0; hr <= H1; hr++) h += `<div class="wk-l" style="top:${Y(hr * 60)}px"></div>`;
   days.forEach((d, i) => {
-    h += `<div class="wk-c${d === t ? ' today' : ''}" data-d="${d}"${ED.on ? ' data-a="edBg"' : ''}>`;
+    h += `<div class="wk-c${d === t ? ' today' : ''}" data-d="${d}"${ED.on ? ' data-a="edBg"' : AS ? ' data-a="asNew"' : ''}>`;
     let maxEnd = -1;
     all[i].forEach((o, j) => {
       const s = Math.max(tmin(o.start), H0 * 60), e = tmin(o.end);
@@ -192,33 +204,32 @@ VIEWS.week = () => {
       const sel = ED.on && ED.sel && ED.sel.k === d && ED.sel.id === o.id;
       const cut = sel && ED.cut && ED.cut.k === d && ED.cut.id === o.id;
       const sz = hh < 15 ? ' short xxs' : hh < 22 ? ' short xs' : hh < 34 ? ' short' : '';
-      // Weißer Punkt: Der Blocker hat zugewiesene To-Dos. Abgehakte lassen ihn nicht verblassen.
+      // Weißer Punkt: Der Blocker hat zugewiesene To-Dos. Ist eines davon priorisiert oder hat eine Deadline,
+      // steht dort stattdessen ein dezentes Ausrufezeichen. Sonst gibt es in der Woche keine Markierungen.
       const cur = AS && AS.at && AS.at.date === d && AS.at.slot === o.id;
-      // Rote Fahne: In diesem Blocker liegt die Deadline eines To-Dos
-      const dl = dlsIn(d, tmin(o.start), e).length;
-      h += `<div class="blk ${cc(o.color)}${sz}${ovl ? ' ovl' : ''}${todosAt(d, o.id).length ? ' td' : ''}${dl ? ' dlb' : ''}${sel || cur ? ' sel' : ''}" data-d="${d}" data-id="${esc(o.id)}" data-a="${ED.on ? 'edTap' : AS ? 'asPick' : 'openOcc'}" role="button" aria-label="${esc(o.title)}, ${fR(o.start, o.end)}${dl ? ', Deadline' : ''}" style="top:${Y(s)}px;height:${hh}px;z-index:${j + 1}">${I(o.icon)}${dl ? `<span class="dlf">${I('flag')}</span>` : ''}`
+      const tl = todosAt(d, o.id), mk = tl.some(marked);
+      h += `<div class="blk ${cc(o.color)}${sz}${ovl ? ' ovl' : ''}${tl.length ? mk ? ' tdx' : ' td' : ''}${sel || cur ? ' sel' : ''}" data-d="${d}" data-id="${esc(o.id)}" data-a="${ED.on ? 'edTap' : AS ? 'asPick' : 'openOcc'}" role="button" aria-label="${esc(o.title)}, ${fR(o.start, o.end)}${mk ? L(', wichtiges To-Do', ', important to-do') : ''}" style="top:${Y(s)}px;height:${hh}px;z-index:${j + 1}">${I(o.icon)}`
         + (sel && !cut ? `<span class="hdl top" data-e="top"></span><span class="hdl bot" data-e="bot"></span><button class="edel" data-a="edDel" data-d="${d}" data-id="${esc(o.id)}" aria-label="${L('Löschen', 'Delete')}">${I('minus')}</button>` : '')
         + (cut ? `<span class="cutl" style="top:${(ED.cut.at - s) * PPM}px"><span class="sc">${I('cutO')}</span><span class="tbub glass" style="left:50%;top:0">${fT(ED.cut.at)}</span></span>` : '')
         + `</div>`;
     });
+    // Kopie nach „Duplizieren“: liegt leicht versetzt über dem Original, hat eigene Griffe zum Verlängern und Kürzen
     if (ED.on && ED.dup && ED.dup.k === d){
       const o = findOcc(d, ED.dup.id);
-      if (o){ const s = tmin(o.start), e = tmin(o.end); h += `<div class="ghost pend ${cc(o.color)}" style="left:2px;right:2px;top:${Y(s) + 6}px;height:${Math.max((e - s) * PPM, MINH) - 2}px">${I(o.icon)}</div>`; }
+      if (o){ const s = ED.dup.s ?? tmin(o.start), e = ED.dup.e ?? tmin(o.end); h += `<div class="ghost pend ${cc(o.color)}" style="left:2px;right:2px;top:${Y(Math.max(s, H0 * 60)) + 6}px;height:${Math.max((e - Math.max(s, H0 * 60)) * PPM, MINH) - 2}px">${I(o.icon)}<span class="hdl top" data-e="top"></span><span class="hdl bot" data-e="bot"></span></div>`; }
     }
     if (d === t && n >= H0 * 60 && n <= H1 * 60) h += `<div class="nowl" style="top:${Y(n) - 1}px"></div>`;
-    // Deadlines mit Uhrzeit als kleine Marke an ihrer Zeit
-    for (const x of D.todos) if (x.due === d && x.dueT){ const m = tmin(x.dueT); if (m >= H0 * 60 && m <= H1 * 60) h += `<button class="dlm${x.flag || x.prio >= 2 ? ' hi' : ''}" data-a="openTodo" data-id="${x.id}" style="top:${Y(m) - 9}px" aria-label="Deadline ${fT(m)}: ${esc(x.title)}">${I('flag')}</button>`; }
     h += `</div>`;
   });
   h += `</div></div>`;
   if (!any) h += `<div class="empty">${L('In dieser Woche ist nichts geplant.', 'Nothing is planned this week.')}</div>`;
   else if (AS) h += `<div class="gf">${L('Wische oder nutze die Pfeile oben, um in eine andere Woche zu wechseln.', 'Swipe or use the arrows to switch to another week.')}</div>`;
-  else if (!ED.on) h += `<div class="gf">${L('Tippe auf einen Block für Details. Halte ihn gedrückt, um die Woche zu bearbeiten. Ein weißer Punkt heißt, der Blocker hat To-Dos.', 'Tap a block for details. Press and hold to edit the week. A white dot means the block has to-dos.')}</div>`;
+  else if (!ED.on) h += `<div class="gf">${L('Tippe auf einen Block für Details. Halte ihn gedrückt, um die Woche zu bearbeiten. Ein weißer Punkt heißt, der Blocker hat To-Dos, ein Ausrufezeichen, eines davon ist priorisiert oder hat eine Deadline.', 'Tap a block for details. Press and hold to edit the week. A white dot means the block has to-dos, an exclamation mark that one of them is prioritized or has a deadline.')}</div>`;
   const kwN = kw(addD(start, D.set.ws === 7 ? 1 : 0));
   let bar = '';
   if (ED.on && ED.cut) bar = `<div class="edbar glass"><span class="tx">${L('Ziehe die Linie dorthin, wo geteilt wird.', 'Drag the line to where the block is split.')}</span><button data-a="edCutX">${L('Abbrechen', 'Cancel')}</button><button class="b" data-a="edCutGo">${L('Teilen', 'Split')}</button></div>`;
-  else if (AS) bar = `<div class="edbar glass asb"><span class="tx">${L(`Tippe auf einen Blocker für ${q(AS.title)}`, `Tap a block for ${q(AS.title)}`)}</span><button data-a="asCancel">${L('Abbrechen', 'Cancel')}</button></div>`;
-  else if (ED.on && ED.dup) bar = `<div class="edbar glass"><span class="tx">${L('Ziehe die Kopie an den gewünschten Tag und die gewünschte Zeit.', 'Drag the copy to the day and time you want.')}</span><button data-a="edDupX">${L('Abbrechen', 'Cancel')}</button></div>`;
+  else if (AS) bar = `<div class="edbar glass asb"><span class="tx">${L(`Tippe auf einen Blocker für ${q(AS.title)} oder auf eine freie Stelle für einen neuen.`, `Tap a block for ${q(AS.title)}, or an empty spot for a new one.`)}</span><button data-a="asCancel">${L('Abbrechen', 'Cancel')}</button></div>`;
+  else if (ED.on && ED.dup) bar = `<div class="edbar glass"><span class="tx">${L('Griffe ändern die Länge der Kopie. Dann an Tag und Zeit ziehen. Über einem Blocker 2 Sek. halten: Die Kopie übernimmt genau seine Zeit.', 'The handles change the copy’s length. Then drag it to the day and time. Hold over a block for 2 s: the copy takes exactly its time.')}</span><button data-a="edDupX">${L('Abbrechen', 'Cancel')}</button></div>`;
   if (ED.on) return { title: L('Bearbeiten', 'Edit'), navAlways: true, cls: 'wkp', body: h, bar,
     left: `<div class="gseg glass"><button data-a="edUndo" aria-label="${L('Rückgängig', 'Undo')}"${HIST.past.length ? '' : ' disabled'}>${I('undo')}</button><button data-a="edRedo" aria-label="${L('Wiederholen', 'Redo')}"${HIST.next.length ? '' : ' disabled'}>${I('redo')}</button></div>`,
     right: `<button class="gbtn glass" data-a="edAdd" aria-label="${L('Blocker einsetzen', 'Insert block')}">${I('plus')}</button><button class="gbtn glass tint" data-a="edDone" aria-label="${L('Fertig', 'Done')}">${I('check')}</button>` };
@@ -240,7 +251,7 @@ A.weekPrev = () => weekGo(-1);
 A.weekNext = () => weekGo(1);
 A.weekNow = () => { const to = wkStart(today()); if (to === ui.week) return; weekGo(to < ui.week ? -1 : 1, to, scrollWeekToNow); };
 A.dayMenu = el => {
-  const k = el.dataset.d, items = [{ label: L('Blocker nur an diesem Tag', 'Block on this day only'), fn: () => slotEditor({ mode: 'newWeek', day: k }) }];
+  const k = el.dataset.d, items = [{ label: L('Blocker nur an diesem Tag', 'Block on this day only'), fn: () => slotEditor({ mode: 'newWeek', day: k, ...asAdd() }) }];
   if (dayAdjusted(k)) items.push({ label: L('Tag auf Master-Woche zurücksetzen', 'Reset day to master week'), danger: true, fn: () => withUndo(L('Tag zurückgesetzt', 'Day reset'), () => resetDayData(k)) });
   menu(fD(k, { wd: 'long', long: true }), items);
 };
@@ -358,7 +369,7 @@ function pushNative(){
   h += `<div class="gh">Deadlines</div><div class="grp">${swRow('dl', L('Vor einer Deadline', 'Before a deadline'), '')}`;
   if (p.dl){
     h += DL_LEADS.map(m => `<button class="cell tap" data-a="dlLead" data-m="${m}"><span class="cg">${m ? L(`${leadTxt(m)} vorher`, `${leadTxt(m)} before`) : L('Zur Deadline', 'At the deadline')}</span><span class="rad${p.dlL.includes(m) ? ' on' : ''}">${I('check')}</span></button>`).join('');
-    h += swRow('dlP', L('Nur wichtige', 'Important only'), L('Mit Priorität ab mittel oder markiert', 'Medium or high priority, or flagged')) + toneRow('dls');
+    h += swRow('dlP', L('Nur priorisierte', 'Prioritized only'), L('Nur für To-Dos, die du priorisiert hast', 'Only for to-dos you prioritized')) + toneRow('dls');
   }
   h += `</div>`;
   h += `<div class="gh">${L('Tagesüberblick', 'Daily overview')}</div><div class="grp">${swRow('day', L('Jeden Morgen', 'Every morning'), L('Blocker, To-Dos und Deadlines des Tages', 'Blocks, to-dos and deadlines of the day'))}`;
@@ -405,11 +416,16 @@ function playTone(t){
 }
 document.addEventListener('change', e => { if (e.target.id === 'dayT' && isTime(e.target.value)){ D.set.push.dayT = e.target.value; save(); } });
 // Widgets: wie man sie hinzufügt und ob die App sie mit Daten versorgen kann
-function widgetLabel(){ const w = widgetStat(); return !w.at ? '' : w.ok ? L('Verbunden', 'Connected') : w.ext === false ? L('Nicht enthalten', 'Not included') : L('Keine Verbindung', 'Not connected'); }
+function widgetLabel(){ const w = widgetStat(); return !w.at ? '' : w.ok && w.placed > 0 && !w.seen ? L('Startet nicht', 'Not starting') : w.ok ? L('Verbunden', 'Connected') : w.ext === false ? L('Nicht enthalten', 'Not included') : L('Keine Verbindung', 'Not connected'); }
 SUB.widgets = () => {
   const w = widgetStat();
   let h = `<div class="stat glass"><div class="sr"><span class="tile lg blue">${I('grid')}</span><div><div class="st">${L('Schedule auf dem Home-Bildschirm', 'Schedule on your Home Screen')}</div><div class="ss">${L('„Jetzt“ (mittel) zeigt den laufenden Blocker mit Restzeit. „Heute“ (groß) zeigt Zeitstrahl und Aufgaben des Tages.', '“Now” (medium) shows the current block with time left. “Today” (large) shows the timeline and tasks of the day.')}</div></div></div></div>`;
-  const state = !w.at ? ['', L('Wird geprüft …', 'Checking …'), ''] : w.ok ? ['ok', L('Verbunden', 'Connected'), L('Die Widgets bekommen deinen Plan für die nächsten 7 Tage.', 'The widgets get your plan for the next 7 days.')]
+  // Selbstdiagnose (seit 4.3): Liegen Widgets auf dem Home-Bildschirm, die iOS nie gestartet hat, zeigen sie nur graue Kästen
+  const blocked = w.ok && w.placed > 0 && !w.seen;
+  const seenTxt = w.seen ? L(`Zuletzt gezeichnet: ${rel(dkey(new Date(w.seen)))}, ${fT(new Date(w.seen).getHours() * 60 + new Date(w.seen).getMinutes())}.`, `Last drawn: ${rel(dkey(new Date(w.seen)))}, ${fT(new Date(w.seen).getHours() * 60 + new Date(w.seen).getMinutes())}.`) : '';
+  const state = !w.at ? ['', L('Wird geprüft …', 'Checking …'), '']
+    : blocked ? ['no', L('Verbunden, aber iOS startet die Widgets nicht', 'Connected, but iOS does not start the widgets'), L('Deshalb zeigen sie nur graue Kästen. Schedule liefert die Daten, iOS lässt das Widget aber nicht laufen, weil es beim Laden aufs iPhone nicht vollständig signiert wurde.', 'That’s why they only show grey boxes. Schedule delivers the data, but iOS won’t run the widget because it wasn’t fully signed when it was installed.')]
+    : w.ok ? ['ok', L('Verbunden', 'Connected'), L('Die Widgets bekommen deinen Plan für die nächsten 7 Tage.', 'The widgets get your plan for the next 7 days.') + (seenTxt ? ' ' + seenTxt : '')]
     : w.ext === false ? ['no', L('In dieser App-Datei nicht enthalten', 'Not included in this app file'), L('Du hast die Fassung ohne Widgets geladen.', 'You installed the version without widgets.')]
     : ['no', L('Keine Verbindung', 'Not connected'), L('Die App hat beim Laden aufs iPhone keine App-Gruppe bekommen. Ohne sie sehen die Widgets deinen Plan nicht.', 'The app did not get an app group when it was installed. Without it the widgets can’t see your plan.')];
   h += `<div class="grp mt"><div class="cell"><span class="cg"><span class="ct"><span class="wstat ${state[0]}"></span>${state[1]}</span>${state[2] ? `<span class="cs w">${state[2]}</span>` : ''}</span></div></div>`;
@@ -417,7 +433,7 @@ SUB.widgets = () => {
     <li>${L('Halte eine freie Stelle auf dem Home-Bildschirm gedrückt, bis die Symbole wackeln.', 'Touch and hold an empty spot on the Home Screen until the icons jiggle.')}</li>
     <li>${L('Tippe oben links auf „Bearbeiten“ und dann auf „Widget hinzufügen“.', 'Tap “Edit” in the top left, then “Add Widget”.')}</li>
     <li>${L('Suche „Schedule“, wähle „Jetzt“ oder „Heute“ und tippe auf „Widget hinzufügen“.', 'Search for “Schedule”, pick “Now” or “Today” and tap “Add Widget”.')}</li></ol></div>`;
-  if (w.at && !w.ok) h += `<div class="gf">${L('Ob die App-Gruppe klappt, hängt vom Programm ab, mit dem du Schedule aufs iPhone lädst. Mit Sideloadly und kostenloser Apple-ID klappt es oft nicht. Dann zeigen die Widgets nur „Öffne Schedule“. Abhilfe: Schedule mit AltStore laden (kostenlos) oder ein Apple-Entwicklerkonto nutzen. Alles andere in Schedule funktioniert trotzdem.', 'Whether the app group works depends on the tool you use to install Schedule. With Sideloadly and a free Apple ID it often doesn’t. Then the widgets only show “Open Schedule”. Fix: install Schedule with AltStore (free) or use an Apple developer account. Everything else in Schedule works anyway.')}</div>`;
+  if (w.at && (!w.ok || blocked) && w.ext !== false) h += `<div class="gf">${L('Das liegt nicht an Schedule, sondern am Programm, mit dem du die App aufs iPhone lädst. Sideloadly mit kostenloser Apple-ID vergibt keine App-Gruppe und signiert das Widget nicht vollständig. Dann bleiben die Widgets grau oder zeigen nur „Öffne Schedule“. Abhilfe ohne Kosten und ohne Server: Schedule mit AltStore oder SideStore laden. Vorher unter Einstellungen › Daten ein Backup sichern und es danach wieder laden. Oder ein Apple-Entwicklerkonto nutzen. Alles andere in Schedule funktioniert trotzdem.', 'This isn’t caused by Schedule but by the tool you use to install it. Sideloadly with a free Apple ID gives no app group and doesn’t fully sign the widget. Then the widgets stay grey or only show “Open Schedule”. Free fix without a server: install Schedule with AltStore or SideStore. Save a backup under Settings › Data first and load it afterwards. Or use an Apple developer account. Everything else in Schedule works anyway.')}</div>`;
   h += `<div class="mt"><button class="abtn soft" data-a="widgetNow">${I('repeat')}${L('Widgets jetzt aktualisieren', 'Update widgets now')}</button></div>`;
   h += `<div class="gf">${L('Die Widgets zeichnen sich zu jedem Beginn und Ende eines Blockers selbst neu. Nach Änderungen in Schedule sind sie sofort aktuell.', 'The widgets redraw themselves at every start and end of a block. After changes in Schedule they update right away.')}</div>`;
   return { title: 'Widgets', navAlways: true, body: h, left: backBtn() };

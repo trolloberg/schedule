@@ -115,6 +115,8 @@ if [ "$PART" = app ]; then
   # 4.1: Aufgaben mit Deadline und Widgets, Einsetzen in der Woche, alle Optionen der Mitteilungen
   run 05b-produktivitaet 10 ci/t13.js
   run 05c-einsetzen 9 ci/t14.js
+  # 4.3: Übersicht „Diese Woche“ (offen nach Tag, erledigt aus dem Protokoll)
+  run 05e-diese-woche 9 ci/t16.js
   export SIMCTL_CHILD_SCHEDULE_TEST_PROVISIONAL=1
   run 05d-mitteilungen-optionen 9 ci/t15.js
   unset SIMCTL_CHILD_SCHEDULE_TEST_PROVISIONAL

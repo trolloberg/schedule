@@ -300,7 +300,9 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   ok(await p.locator('[data-a="edStart"]').count() === 0, 'no edit pill while assigning');
   await tap('.blk[data-a="asPick"] >> nth=0', 650);
   d = await D(); ok(d.todos.find(x => x.id === td.id).at, 'todo assigned via week');
-  ok(await p.evaluate(() => ui.tab === 'prod' && !ui.assign), 'back on productivity after assigning');
+  ok(await p.evaluate(() => ui.tab === 'week' && !ui.assign && stack.length === 1), '4.3: the block opens after assigning');
+  await p.evaluate(() => closeSheets()); await W(500);
+  await tap('#tabs [data-t="prod"]', 450);
   const n0 = d.stat.n;
   await tap(`[data-a="todoDone"][data-id="${td.id}"]`, 700);
   d = await D(); ok(!d.todos.some(x => x.id === td.id) && d.stat.n === n0 + 1, 'done todo deleted and counted', d.stat.n);
@@ -351,11 +353,11 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await tap('#tabs [data-t="set"]', 400);
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-a="export"]')]);
   const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-  ok(exp.app === 'schedule' && exp.data.v === 6 && exp.data.slots.length === 11 && dl.suggestedFilename().startsWith('schedule-backup-'), 'export backup');
+  ok(exp.app === 'schedule' && exp.data.v === 7 && exp.data.slots.length === 11 && dl.suggestedFilename().startsWith('schedule-backup-'), 'export backup');
   await p.setInputFiles('#imp', require('path').join(__dirname, 'fixtures/backup-v2.json')); await W(500);
   await tap('.layer.al button.b', 600);
   d = await D();
-  ok(d.v === 6 && d.slots.length === 11 && d.slots.every(s => !('type' in s)), 'import v2 backup -> v6 without routines');
+  ok(d.v === 7 && d.slots.length === 11 && d.slots.every(s => !('type' in s)), 'import v2 backup -> v7 without routines');
   ok(d.slots.find(s => s.title === 'Sport').icon === 'barbell' && d.slots.find(s => s.title === 'Fußball').icon === 'football', 'old icons mapped to Apple-like symbols');
   ok(Object.keys(d.chk).length === 0, 'old routine checks dropped');
 
@@ -364,7 +366,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const m2 = await mk(); await m2.p.addInitScript(raw => { if (!sessionStorage.getItem('x')){ sessionStorage.setItem('x', 1); localStorage.clear(); localStorage.setItem('sp.data.v1', raw); } }, v2raw);
   await m2.p.goto(URL); await m2.p.waitForTimeout(700);
   const d2 = await m2.p.evaluate(() => ({ v: JSON.parse(localStorage.getItem('sp.data.v1')).v, n: D.slots.length, bk: !!localStorage.getItem('sp.backup.v2'), tut: !!document.querySelector('.tut'), todos: D.todos.length }));
-  ok(d2.v === 6 && d2.n === 11 && d2.bk, 'v2 data migrated on start + raw backup kept', JSON.stringify(d2));
+  ok(d2.v === 7 && d2.n === 11 && d2.bk, 'v2 data migrated on start + raw backup kept', JSON.stringify(d2));
   ok(d2.tut, 'existing v2 user sees the new introduction once');
   ok(m2.errs.length === 0, 'no errors after v2 migration', m2.errs.join('\n'));
   await m2.ctx.close();
@@ -372,7 +374,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const m1 = await mk(); await m1.p.addInitScript(raw => { if (!sessionStorage.getItem('x')){ sessionStorage.setItem('x', 1); localStorage.clear(); localStorage.setItem('sp.data.v1', raw); } }, v1raw);
   await m1.p.goto(URL); await m1.p.waitForTimeout(700);
   const d1 = await m1.p.evaluate(() => ({ v: D.v, n: D.slots.length, sport: D.slots.find(s => s.title === 'Sport'), bk: !!localStorage.getItem('sp.backup.v1') }));
-  ok(d1.v === 6 && d1.n > 5 && d1.bk, 'v1 data migrated', JSON.stringify(d1).slice(0, 200));
+  ok(d1.v === 7 && d1.n > 5 && d1.bk, 'v1 data migrated', JSON.stringify(d1).slice(0, 200));
   ok(d1.sport && d1.sport.desc.includes('Gym'), 'v1 note becomes description');
   ok(m1.errs.length === 0, 'no errors after v1 migration', m1.errs.join('\n'));
   await m1.ctx.close();

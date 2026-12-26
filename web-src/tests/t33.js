@@ -46,7 +46,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
     todos: [
       { id: 't1', title: 'Steuer', note: '', done: false, doneAt: null, due: null, at: null, created: 1, prio: 2 },
       { id: 't2', title: 'Alt erledigt', note: '', done: true, doneAt: Date.now() - 3 * 864e5, due: null, at: null, created: 2, prio: 0 },
-      { id: 't3', title: 'Bericht', note: '', done: false, doneAt: null, due: null, at: { date: tue, slot: 'a1' }, created: 3, prio: 1 },
+      { id: 't3', title: 'Bericht', note: '', done: false, doneAt: null, due: null, at: { date: tue, slot: 'a1' }, created: 3, prio: 0 },
       { id: 't4', title: 'Auch erledigt', note: '', done: true, doneAt: Date.now() - 3600e3, due: null, at: { date: tue, slot: 'a1' }, created: 4, prio: 0 }
     ],
     rto: {}, rev: { [mon]: { m: 4, n: 'gut', l: '', at: 1 } },
@@ -55,7 +55,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await p.evaluate(v => { localStorage.clear(); sessionStorage.setItem('off', String(window.__off)); localStorage.setItem('sp.data.v1', JSON.stringify(v)); }, v4);
   await p.reload(); await W(800);
   let d = await D();
-  ok(d.v === 6, 'Daten auf v6 gehoben', d.v);
+  ok(d.v === 7, 'Daten auf v7 gehoben', d.v);
   const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
   ok(canon(d.slots) === canon(v4.slots), 'Master-Woche bleibt inhaltlich gleich');
   ok(canon(d.ov) === canon(v4.ov), 'Tagesänderungen bleiben');
@@ -125,8 +125,10 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   ok(await p.evaluate(() => !appEl.classList.contains('focus')), 'Übersicht ohne Vollfarbe');
   ok(await p.locator('.tlr').count() >= 3 && await p.locator('.pin').count() === 1, 'Zeitstrahl und angehefteter Blocker');
   ok((await txt('.pin')).includes('Arbeit') && (await txt('.pin')).includes('noch'), 'angehefteter Blocker zeigt Restzeit');
-  await p.evaluate(() => { scroller.scrollTop = 400; onScroll(); }); await W(200);
+  // 4.3: ohne die Hinweise „Nur heute“ ist der Tag kürzer, darum Platz zum Scrollen schaffen
+  await p.evaluate(() => { page.style.paddingBottom = '800px'; scroller.scrollTop = 400; onScroll(); }); await W(200);
   const pinTop = await p.evaluate(() => $('.pin').getBoundingClientRect().top);
+  await p.evaluate(() => { page.style.paddingBottom = ''; });
   ok(pinTop > 40 && pinTop < 80, 'bleibt beim Scrollen oben fixiert', pinTop);
   await p.screenshot({ path: SH + 'z3-overview.png' });
   await tap('.pin', 600);
@@ -181,9 +183,12 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await p.touchscreen.tap(lb.x, lb.y); await W(700);
   d = await D(); const t1 = d.todos.find(t => t.id === 't1');
   ok(t1.at && t1.at.date === lb.d && t1.at.slot === 'l1' && lb.d > wk[6], 'in der nächsten Woche eingeplant', JSON.stringify(t1.at));
-  ok(await p.evaluate(() => ui.tab === 'prod' && !ui.assign), 'zurück in Productivity');
+  // Seit 4.3: Der Blocker öffnet sich (mit dem To-Do darin), nicht die To-Do-Übersicht
+  ok(await p.evaluate(() => ui.tab === 'week' && !ui.assign && stack.length === 1), 'Blocker öffnet sich nach dem Zuordnen');
+  ok(/Lernen/.test(await txt('.layer:last-of-type .dt')) && (await p.locator('.layer:last-of-type .tdi').evaluateAll(l => l.map(i => i.value))).includes('Steuer'), 'Blocker zeigt das To-Do');
+  await p.evaluate(() => closeSheets()); await W(500);
+  await tap('#tabs [data-t="prod"]', 500);
   ok(/nächste woche/i.test(await txt('#tdl')), 'gruppiert unter Nächste Woche', await txt('#tdl'));
-  ok((await txt('#toast')).includes('Eingeplant'), 'Bestätigung');
   // Abbrechen und Reiterwechsel beenden das Zuordnen
   await tap('[data-a="assignTodo"][data-id="t1"]', 600);
   ok(await p.evaluate(() => ui.week) === nw, 'öffnet die Woche des aktuellen Blockers');

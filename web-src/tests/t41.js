@@ -48,31 +48,30 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   ok(R.nestMove === 'M 720-780', 'moved arbeit: mittag inside stays, heimweg replaced', R.nestMove);
   ok(R.dup === 'M', 'a new block replaces what lies inside it', R.dup);
 
-  /* ---------- 2. Aufgaben: Priorität, Markierung, Deadline ---------- */
+  /* ---------- 2. Aufgaben: priorisieren (seit 4.3 nur an/aus, kein Markieren) und Deadline ---------- */
   await p.click('#tabs [data-t="prod"]'); await W(400);
   await p.fill('#newTodo', 'Steuer abgeben');
-  for (let i = 0; i < 3; i++){ await p.click('[data-a="ntPrio"]'); await W(60); }
-  ok(/Hoch/.test(await p.locator('[data-a="ntPrio"]').innerText()), 'priority chip cycles to high', await p.locator('[data-a="ntPrio"]').innerText());
-  await p.click('[data-a="ntFlag"]'); await p.click('[data-a="ntDl"]'); await W(100);
+  ok(await p.locator('[data-a="ntFlag"]').count() === 0, '4.3: no flag chip any more');
+  await p.click('[data-a="ntPrio"]'); await W(60);
+  ok(await p.locator('[data-a="ntPrio"].on').count() === 1 && /Priorisieren/.test(await p.locator('[data-a="ntPrio"]').innerText()), 'prioritize chip is on', await p.locator('[data-a="ntPrio"]').innerText());
+  await p.click('[data-a="ntDl"]'); await W(100);
   ok(await p.locator('.ntd.on').count() === 1, 'deadline fields shown');
   await p.fill('#ntDue', mon); await p.fill('#ntDueT', '17:30');
   await p.click('[data-a="addTodo"]'); await W(400);
   await p.fill('#newTodo', 'Unwichtig'); await p.click('[data-a="addTodo"]'); await W(300);
   const t1 = await p.evaluate(() => D.todos.find(x => x.title === 'Steuer abgeben'));
-  ok(t1 && t1.prio === 3 && t1.flag === 1 && t1.due === '2026-12-07' && t1.dueT === '17:30', 'to-do with priority, flag and deadline saved', JSON.stringify(t1));
+  ok(t1 && t1.prio === 1 && !('flag' in t1) && t1.due === '2026-12-07' && t1.dueT === '17:30', 'to-do prioritized with deadline saved', JSON.stringify(t1));
   ok(await p.evaluate(() => D.todos.find(x => x.title === 'Unwichtig').prio === 0), 'options reset for the next to-do');
   const top = await p.locator('.topc').innerText().catch(() => '');
   ok(/Am wichtigsten/i.test(top) && /Steuer abgeben/.test(top) && /7 Std\. 30 Min\./.test(top), 'productivity: most important task with time left', top);
-  ok(await p.locator('.topc.late').count() === 1, 'less than a day left -> red');
-  ok(await p.locator('.cell.fgd').count() === 1, 'flagged row marked');
-  const dlRow = await p.locator('.cell.fgd').innerText();
-  ok(/17:30/.test(dlRow) && /noch/.test(dlRow), 'deadline row shows when and how long', dlRow);
+  ok(await p.locator('.topc.late, .topc.soon').count() === 0 && await p.locator('#tdl .cs.late, #tdl .cs.soon').count() === 0, '4.3: no red text for deadlines');
+  const dlRow = await p.locator('#tdl .cell', { hasText: 'Steuer abgeben' }).innerText();
+  ok(/17:30/.test(dlRow) && /noch/.test(dlRow) && await p.locator('#tdl .cell', { hasText: 'Steuer abgeben' }).locator('.prio').count() === 1, 'deadline row shows when, how long and one "!"', dlRow);
   await p.screenshot({ path: SH + 'a1-prod.png' });
-  // Woche: Markierung zur Deadline-Zeit, Fahne im Blocker, der dann läuft (Sport 17:00-18:30)
+  // Woche (seit 4.3): keine Fahnen und Marken mehr, nur das „!“ an Blockern mit wichtigen To-Dos
   await p.click('#tabs [data-t="week"]'); await W(500);
-  ok(await p.locator(`.wk-c[data-d="${mon}"] .dlm.hi, .dlm.hi`).count() >= 1, 'deadline marker in the week');
-  ok(await p.evaluate(([k, id]) => { const e = blockEl(k, id); return !!(e && e.querySelector('.dlf')); }, [mon, sport]), 'flag inside the block at the deadline time');
-  ok(await p.evaluate(([k, id]) => { const e = blockEl(k, id); return !!(e && !e.querySelector('.dlf')); }, [mon, arbeit]), 'no flag in other blocks');
+  ok(await p.locator('.dlm, .dlf, .hdf, .blk.dlb').count() === 0, '4.3: no deadline markers or flags in the week');
+  ok(await p.locator('.blk.tdx').count() === 0, 'deadline without block: no block gets a "!"');
   await p.evaluate(() => { scroller.scrollTop = (16 * 60 - WK.H0 * 60) * PPM - 250; }); await W(200);
   await p.screenshot({ path: SH + 'a2-week-deadline.png' });
 
@@ -80,8 +79,8 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const wd = await p.evaluate(() => widgetData());
   ok(wd.v === 1 && wd.days.length === 7 && wd.days[0].k === '2026-12-07', 'widget: 7 days from today');
   const wsp = wd.days[0].b.find(x => x.t === 'Sport');
-  ok(wsp && wsp.dl === 1 && /^#/.test(wsp.c) && /^#/.test(wsp.cd) && wsp.e - wsp.s === 90 * 6e4, 'widget: block with colors, times and deadline flag', JSON.stringify(wsp));
-  ok(wd.days[0].dl.length === 1 && wd.days[0].dl[0].p === 3 && wd.days[0].dl[0].f === 1 && wd.days[0].dl[0].tm === 1, 'widget: deadline of the day', JSON.stringify(wd.days[0].dl));
+  ok(wsp && wsp.dl === 0 && /^#/.test(wsp.c) && /^#/.test(wsp.cd) && wsp.e - wsp.s === 90 * 6e4, 'widget: block with colors and times (no "!" without an assigned to-do)', JSON.stringify(wsp));
+  ok(wd.days[0].dl.length === 1 && wd.days[0].dl[0].p === 1 && wd.days[0].dl[0].f === 0 && wd.days[0].dl[0].tm === 1, 'widget: deadline of the day', JSON.stringify(wd.days[0].dl));
   ok(wd.days[2].td.length === 0, 'widget: to-dos only for today and tomorrow');
 
   /* ---------- 4. Mitteilungsplan ---------- */
@@ -209,11 +208,11 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
     const m = migrate(JSON.parse(JSON.stringify(v5)));
     return { v: m.v, td: m.todos[0], push: m.set.push, tpl: m.tpl, slots: m.slots.length, n: m.stat.n, theme: m.set.theme, again: JSON.stringify(migrate(JSON.parse(JSON.stringify(m)))) === JSON.stringify(m) };
   });
-  ok(M.v === 6 && M.slots === 1 && M.n === 4 && M.theme === 'dark', 'v5 -> v6 keeps everything');
-  ok(M.td.prio === 2 && M.td.due === '2026-12-10' && M.td.dueT === null && M.td.flag === 0, 'to-do gets dueT and flag', JSON.stringify(M.td));
+  ok(M.v === 7 && M.slots === 1 && M.n === 4 && M.theme === 'dark', 'v5 -> v7 keeps everything');
+  ok(M.td.prio === 1 && M.td.due === '2026-12-10' && M.td.dueT === null && !('flag' in M.td), 'to-do gets dueT, priority becomes on/off', JSON.stringify(M.td));
   ok(M.push.on === 1 && M.push.lead === 10 && M.push.exp === 1 && M.push.off.join() === 's1' && M.push.snd === 'std' && M.push.dl === 0 && M.push.dlL.join() === '60,0' && M.push.day === 0, 'notification settings kept, new ones default', JSON.stringify(M.push));
   ok(M.tpl.length === 1 && M.tpl[0].title === 'Zahnarzt' && M.tpl[0].dur === 45, 'one-off blocks become your blocks (newest length)', JSON.stringify(M.tpl));
-  ok(M.again, 'migrate is stable on v6');
+  ok(M.again, 'migrate is stable on v7');
 
   console.log(errs.length ? errs.join('\n') : 'NO ERRORS');
   console.log(`pass ${pass} fail ${fail}`);

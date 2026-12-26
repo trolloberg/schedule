@@ -96,9 +96,10 @@ function carve(list, s, e){
 // was dort liegt. Niemand rückt weg oder nach: Teilweise überdeckte werden gekürzt (oder geteilt), ganz überdeckte fallen aus.
 // x0 = alter Stand des bearbeiteten Blockers am selben Tag. Was sich schon vorher mit ihm überlappte (zum Beispiel Mittag
 // in Arbeit), bleibt, wie es war. So verändert ein kleiner Zug nicht die Blocker, die schon in ihm lagen.
+// force = Id eines Blockers, der auf jeden Fall überschrieben wird (2 Sek. halten, seit 4.3), auch wenn er schon vorher im Blocker lag
 const hits = (y, s, e) => y.s < e && y.e > s;
-function overwrite(list, s, e, x0){
-  const keep = x0 ? list.filter(y => hits(y, x0.s, x0.e)) : [];
+function overwrite(list, s, e, x0, force){
+  const keep = x0 ? list.filter(y => hits(y, x0.s, x0.e) && y.id !== force) : [];
   const fresh = list.filter(y => !keep.includes(y)), c = carve(fresh, s, e);
   return { out: [...keep, ...c.out], covered: c.covered, part: fresh.filter(y => hits(y, s, e) && !c.covered.includes(y)), keep };
 }
@@ -190,22 +191,25 @@ function commitDay(k, plan, lim){
 /* ---------- Aktionen ---------- */
 // Verschieben (auch an einen anderen Tag) oder Kopie ablegen. Der Blocker überschreibt am Ziel, was dort liegt (overwrite),
 // alle anderen bleiben, wo sie sind. Am alten Platz bleibt die Zeit frei.
-function placeMove(k1, id, k2, s2, copy){
+// e2x = eigenes Ende (Kopie mit geänderter Länge oder 1:1-Ersetzen), force = Id des Blockers, der 1:1 ersetzt wird
+function placeMove(k1, id, k2, s2, copy, e2x, force){
   const l1 = dayList(k1), x = l1.find(y => y.id === id);
   if (!x){ keepView(render); return; }
-  const e2 = s2 + (x.e - x.s), sameDay = k1 === k2;
+  const e2 = e2x != null ? e2x : s2 + (x.e - x.s), sameDay = k1 === k2;
   const others = (sameDay ? l1 : dayList(k2)).filter(y => copy || y.id !== id);
-  const r = overwrite(others, s2, e2, sameDay && !copy ? x : null);
+  const r = overwrite(others, s2, e2, sameDay && !copy ? x : null, force);
   const t = x.p.title, isNew = copy || !sameDay, nx = { ...x, id: isNew ? uid() : x.id, s: s2, e: e2, add: isNew };
-  const msg = (copy ? L(`${q(t)} dupliziert: ${fD(k2)}, ${fR(s2, e2)}`, `${q(t)} duplicated: ${fD(k2)}, ${fR(s2, e2)}`)
+  const tg = force ? others.find(y => y.id === force) : null, rest = tg ? { covered: r.covered.filter(y => y.id !== force), part: r.part } : r;
+  const msg = (tg ? L(`${q(t)}${copy ? ' (Kopie)' : ''} ersetzt ${q(tg.p.title)}: ${fD(k2)}, ${fR(s2, e2)}`, `${q(t)}${copy ? ' (copy)' : ''} replaces ${q(tg.p.title)}: ${fD(k2)}, ${fR(s2, e2)}`)
+    : copy ? L(`${q(t)} dupliziert: ${fD(k2)}, ${fR(s2, e2)}`, `${q(t)} duplicated: ${fD(k2)}, ${fR(s2, e2)}`)
     : sameDay ? L(`${q(t)} jetzt ${fR(s2, e2)}`, `${q(t)} now ${fR(s2, e2)}`)
-    : L(`${q(t)} verschoben: ${fD(k2)}, ${fR(s2, e2)}`, `${q(t)} moved: ${fD(k2)}, ${fR(s2, e2)}`)) + overInfo(r);
+    : L(`${q(t)} verschoben: ${fD(k2)}, ${fR(s2, e2)}`, `${q(t)} moved: ${fD(k2)}, ${fR(s2, e2)}`)) + overInfo(rest);
   keepView(() => withUndo(msg, () => {
     const c = commitDay(k2, [...r.out, nx]), nid = c.ids[nx.id] || nx.id;
     if (!copy && !sameDay){ moveLinks(k1, id, k2, nid); commitDay(k1, l1.filter(y => y.id !== id)); }
     ED.sel = { k: k2, id: nid }; ED.dup = null;
   }));
-  if (r.covered.length) haptic('warn');
+  if (r.covered.length && !tg) haptic('warn');
 }
 // Dauer ändern: Länger überschreibt die Nachbarn bis zur neuen Uhrzeit, kürzer lässt die Zeit frei. Niemand rückt nach.
 function applyResize(k, id, ns, ne){
@@ -246,7 +250,7 @@ function blockMenu(k, id, pt){
   const o = findOcc(k, id); if (!o) return null;
   const el = blockEl(k, id), r = el ? el.getBoundingClientRect() : null;
   const items = [
-    { label: L('Duplizieren', 'Duplicate'), icon: 'copy', fn: () => { ED.dup = { k, id }; ED.sel = ED.cut = null; render(); } },
+    { label: L('Duplizieren', 'Duplicate'), icon: 'copy', fn: () => { const x = findOcc(k, id); ED.dup = { k, id, s: x ? tmin(x.start) : null, e: x ? tmin(x.end) : null }; ED.sel = ED.cut = null; render(); } },
     { label: L('Aufteilen', 'Split'), icon: 'cutO', fn: () => startCut(k, id) },
     { label: L('To-Do hinzufügen', 'Add to-do'), icon: 'todoAdd', fn: () => todoPicker(k, id) },
     { label: 'Details', icon: 'info', fn: () => openOcc(k, id) },
@@ -276,7 +280,9 @@ page.addEventListener('pointerdown', e => {
   const g = { pid: e.pointerId, pt: e.pointerType, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, t: Date.now() };
   if (ED.on){
     const h = t.closest('.hdl'), c = t.closest('.cutl'), gh = t.closest('.ghost.pend');
-    if (h){ const b = h.closest('.blk'); G = { ...g, kind: 'resize', edge: h.dataset.e, blk: b, k: b.dataset.d, id: b.dataset.id }; startResize(G); e.preventDefault(); return; }
+    // Griffe an der Kopie (Duplizieren): nur die Kopie wird länger oder kürzer, das Original bleibt
+    if (h && gh && ED.dup){ G = { ...g, kind: 'dupsize', edge: h.dataset.e, gh, k: ED.dup.k, id: ED.dup.id }; startDupSize(G); e.preventDefault(); return; }
+    if (h){ const b = h.closest('.blk'); if (!b) return; G = { ...g, kind: 'resize', edge: h.dataset.e, blk: b, k: b.dataset.d, id: b.dataset.id }; startResize(G); e.preventDefault(); return; }
     if (c && ED.cut){ G = { ...g, kind: 'cut' }; capture(G); e.preventDefault(); return; }
     if (gh && ED.dup){ G = { ...g, kind: 'dup0', gh, k: ED.dup.k, id: ED.dup.id }; e.preventDefault(); return; }
     if (ED.cut || ED.dup) return;
@@ -309,17 +315,19 @@ window.addEventListener('pointermove', e => {
   if (g.kind === 'press'){ if (far){ clearTimeout(g.timer); if (g.sel) startMove(g); else G = null; } return; }   // sonst scrollt die Seite
   if (g.kind === 'ready' || g.kind === 'menu'){ if (far){ if (g.close){ g.close(); g.close = null; } startMove(g); } return; }
   if (g.kind === 'dup0'){ if (Math.hypot(g.lx - g.x0, g.ly - g.y0) > 3) startGhost(g); return; }
+  if (g.kind === 'move' || g.kind === 'dup'){ holdWatch(g); if (g.snap) return; }
   step(g); autoEdge(g);
 }, { passive: true });
 function endG(e, cancel){
   const g = G; if (!g || e.pointerId !== g.pid) return;
-  G = null; clearTimeout(g.timer); stopAuto(); lockScroll(false);
+  G = null; clearTimeout(g.timer); clearTimeout(g.htimer); stopAuto(); lockScroll(false);
   if (g.kind === 'press') return;
   swallow = Date.now() + 700;
   if (cancel && g.kind !== 'menu'){ cleanG(g); keepView(render); return; }
   if (g.kind === 'ready') keepView(render);
   else if (g.kind === 'move' || g.kind === 'dup') dropMove(g);
   else if (g.kind === 'resize'){ cleanG(g); applyResize(g.k, g.id, g.ns, g.ne); }
+  else if (g.kind === 'dupsize'){ cleanG(g); if (ED.dup){ ED.dup.s = g.ns; ED.dup.e = g.ne; } keepView(render); }
 }
 window.addEventListener('pointerup', e => endG(e, false));
 window.addEventListener('pointercancel', e => endG(e, true));
@@ -333,10 +341,11 @@ document.addEventListener('touchmove', e => { if (G && G.kind !== 'press' && e.c
 page.addEventListener('contextmenu', e => { if (ui.tab === 'week' && e.target.closest('.blk')) e.preventDefault(); });
 document.addEventListener('pointerdown', () => { swallow = 0; }, true);
 document.addEventListener('click', e => { if (swallow && Date.now() < swallow){ swallow = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-function step(g){ if (g.kind === 'move' || g.kind === 'dup') moveTo(g); else if (g.kind === 'resize') resizeTo(g); else if (g.kind === 'cut') cutTo(g); }
+function step(g){ if (g.kind === 'move' || g.kind === 'dup') moveTo(g); else if (g.kind === 'resize') resizeTo(g); else if (g.kind === 'dupsize') dupSizeTo(g); else if (g.kind === 'cut') cutTo(g); }
 function cleanG(g){
   if (g.cmap) for (const k of g.cmap.keys()) showPlan(g, k, null);   // Vorschau zurücksetzen
   const wk = $('.wk', page); if (wk) wk.classList.remove('drag');
+  clearTimeout(g.htimer);
   if (g.ghost) g.ghost.remove(); if (g.bub) g.bub.remove(); if (g.blk) g.blk.classList.remove('moving'); g.ghost = g.bub = null;
 }
 function bubble(g, text, cx, y){
@@ -363,7 +372,8 @@ function startMove(g){
 }
 function startGhost(g){
   const o = findOcc(g.k, g.id); if (!o){ G = null; return; }
-  g.kind = 'dup'; g.copy = true; g.s0 = tmin(o.start); g.e0 = tmin(o.end);
+  // Die Kopie behält die Länge, die sie an ihren Griffen bekommen hat
+  g.kind = 'dup'; g.copy = true; g.s0 = ED.dup && ED.dup.s != null ? ED.dup.s : tmin(o.start); g.e0 = ED.dup && ED.dup.e != null ? ED.dup.e : tmin(o.end);
   g.offM = (g.y0 - g.gh.getBoundingClientRect().top) / PPM;
   g.gh.style.visibility = 'hidden';
   makeGhost(g, o); capture(g); moveTo(g);
@@ -383,11 +393,11 @@ function colOf(g, k){
 }
 // Vorschau: cover = [s, e), die der bewegte oder verlängerte Blocker überschreibt (null = alles wie gespeichert).
 // Teilweise überdeckte werden gekürzt gezeichnet, ganz überdeckte blass. Was schon vorher in ihm lag, bleibt.
-function showPlan(g, k, cover){
+function showPlan(g, k, cover, force){
   const c = colOf(g, k);
   for (const y of c.list){
     const el = c.els.get(y.id); if (!el) continue;
-    const old = c.x0 && hits(y, c.x0.s, c.x0.e), r = cover && !old ? carveOne(y, cover[0], cover[1]) : { s: y.s, e: y.e, k: 0 };
+    const old = c.x0 && hits(y, c.x0.s, c.x0.e) && y.id !== force, r = cover && !old ? carveOne(y, cover[0], cover[1]) : { s: y.s, e: y.e, k: 0 };
     const n = r || y, s = Math.max(n.s, WK.H0 * 60);
     el.style.top = `${WK.Y(s)}px`; el.style.height = `${Math.max((n.e - s) * PPM, MINH) - 2}px`;
     el.classList.toggle('cov', !r);
@@ -395,6 +405,7 @@ function showPlan(g, k, cover){
   }
 }
 function moveTo(g){
+  if (g.snap) return;   // eingerastet (2 Sek. gehalten): erst wieder bewegen
   const col = colAt(g.lx); if (!col) return;
   const k = col.dataset.d, dur = g.e0 - g.s0;
   const lo = WK.H0 * 60, hi = Math.max(lo, Math.min(WK.H1 * 60, DAY_END) - dur);
@@ -407,12 +418,59 @@ function moveTo(g){
   bubble(g, (g.k2 !== g.k ? WD_S()[wdOf(g.k2) - 1] + ' · ' : '') + fR(s, s + dur), l + w / 2, WK.Y(s) - 4);
 }
 function dropMove(g){
+  const sn = g.snap;
   cleanG(g);
+  if (sn){ placeMove(g.k, g.id, sn.k, sn.s, !!g.copy, sn.e, sn.id); return; }   // 1:1 ersetzen
   if (g.k2 == null){ keepView(render); return; }
   const unchanged = g.k2 === g.k && g.s2 === g.s0;
   if (g.copy && unchanged){ if (g.gh) g.gh.style.visibility = ''; return; }   // Kopie nur angetippt
   if (unchanged){ if (g.enter) keepView(render); return; }
-  placeMove(g.k, g.id, g.k2, g.s2, !!g.copy);
+  placeMove(g.k, g.id, g.k2, g.s2, !!g.copy, g.s2 + (g.e0 - g.s0));
+}
+// 1:1 ersetzen (seit 4.3): Ruht der Finger beim Ziehen 2 Sekunden über einem Blocker, übernimmt der gezogene Blocker
+// (oder die Kopie) genau dessen Zeit. Beim Loslassen ersetzt er ihn. Eine Bewegung löst das Einrasten wieder.
+const HOLD = 2000, HOLD_SLOP = 10;
+function holdWatch(g){
+  if (g.hx != null && Math.hypot(g.lx - g.hx, g.ly - g.hy) <= HOLD_SLOP) return;   // Finger ruht noch
+  g.hx = g.lx; g.hy = g.ly; clearTimeout(g.htimer);
+  if (g.snap){ g.snap = null; if (g.ghost) g.ghost.classList.remove('snap'); }
+  g.htimer = setTimeout(() => holdSnap(g), HOLD);
+}
+function holdSnap(g){
+  if (G !== g || (g.kind !== 'move' && g.kind !== 'dup') || !g.ghost) return;
+  if (autoV){ g.htimer = setTimeout(() => holdSnap(g), 400); return; }   // die Woche scrollt gerade am Rand
+  const col = colAt(g.lx); if (!col) return;
+  const k = col.dataset.d, m = yToMin(g.ly), c = colOf(g, k);
+  // Der kleinste Blocker unter dem Finger (liegt Mittag in Arbeit, ist Mittag gemeint)
+  const y = c.list.filter(b => b.s <= m && m < b.e).sort((a, b) => (a.e - a.s) - (b.e - b.s))[0];
+  if (!y) return;
+  g.snap = { k, id: y.id, s: y.s, e: y.e };
+  if (g.pk && g.pk !== k) showPlan(g, g.pk, null);
+  g.pk = k; g.k2 = k; g.s2 = y.s;
+  showPlan(g, k, [y.s, y.e], y.id);
+  const l = col.offsetLeft, w = col.offsetWidth, s = Math.max(y.s, WK.H0 * 60);
+  Object.assign(g.ghost.style, { left: `${l + 2}px`, width: `${w - 4}px`, top: `${WK.Y(s)}px`, height: `${Math.max((y.e - s) * PPM, MINH) - 2}px` });
+  g.ghost.classList.add('snap');
+  bubble(g, L(`ersetzt ${q(y.p.title)} · ${fR(y.s, y.e)}`, `replaces ${q(y.p.title)} · ${fR(y.s, y.e)}`), l + w / 2, WK.Y(s) - 4);
+  haptic('ok');
+}
+// Kopie länger oder kürzer ziehen, bevor sie abgelegt wird (seit 4.3). Nur die Kopie ändert sich, nichts wird überschrieben.
+function startDupSize(g){
+  const o = findOcc(g.k, g.id); if (!o || !ED.dup){ G = null; return; }
+  g.s0 = g.ns = ED.dup.s != null ? ED.dup.s : tmin(o.start); g.e0 = g.ne = ED.dup.e != null ? ED.dup.e : tmin(o.end);
+  g.off = yToMin(g.y0) - (g.edge === 'top' ? g.s0 : g.e0);
+  g.wb = $('.wk-b', page);
+  g.bub = document.createElement('div'); g.bub.className = 'tbub glass'; g.wb.appendChild(g.bub);
+  capture(g); dupSizeTo(g);
+}
+function dupSizeTo(g){
+  const m = yToMin(g.ly) - g.off, mn = Math.max(MINP, Math.min(D.set.snap, 15)), Y = WK.Y;
+  if (g.edge === 'top') g.ns = clamp(snapFrom(g.s0, m), Math.min(WK.H0 * 60, g.s0), g.ne - mn);
+  else g.ne = clamp(snapFrom(g.e0, m), g.ns + mn, Math.max(g.e0, Math.min(WK.H1 * 60, DAY_END)));
+  const s = Math.max(g.ns, WK.H0 * 60);
+  Object.assign(g.gh.style, { top: `${Y(s) + 6}px`, height: `${Math.max((g.ne - s) * PPM, MINH) - 2}px` });
+  const col = g.gh.parentElement;
+  bubble(g, fR(g.ns, g.ne) + ' · ' + fmtDur(g.ne - g.ns), col.offsetLeft + col.offsetWidth / 2, Y(g.edge === 'top' ? g.ns : g.ne) - 24);
 }
 // Dauer an den Griffen ändern. Länger überschreibt live die Nachbarn bis zur neuen Uhrzeit, kürzer lässt die Zeit frei.
 // Grenze ist nur der sichtbare Tag, kein Blocker wird geschoben oder gestaucht.

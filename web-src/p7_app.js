@@ -45,7 +45,7 @@ function notifyPlan(days = 28, f = {}){
     for (const o of list){
       const t = at(tmin(o.start) - lead);
       if (t <= soon) continue;
-      const open = todoItems(o).filter(x => !x.done).sort((a, b) => (b.prio || 0) - (a.prio || 0));
+      const open = todoItems(o).filter(x => !x.done);   // in der Reihenfolge des Blockers
       if (p.on && blkWants(o, p)){
         const tds = !open.length ? '' : p.td ? `To-Do: ${listTxt(open.map(x => x.title))}` : open.length === 1 ? '1 To-Do' : `${open.length} To-Dos`;
         out.push({ t, tag: `blk-${k}-${o.id}`, kind: 'blk', snd: p.snd,
@@ -58,7 +58,7 @@ function notifyPlan(days = 28, f = {}){
       }
     }
   }
-  // Deadlines: zu den gewählten Zeiten vorher, wahlweise nur für wichtige (Priorität ab mittel oder markiert)
+  // Deadlines: zu den gewählten Zeiten vorher, wahlweise nur für priorisierte
   if (p.dl){
     const end = pd(addD(k0, days)).getTime();
     for (const x of D.todos){
@@ -67,7 +67,7 @@ function notifyPlan(days = 28, f = {}){
         const t = due - m * 6e4; if (t <= soon) continue;
         out.push({ t, tag: `dl-${x.id}-${m}`, kind: 'dl', snd: p.dls, due,
           title: m ? L(`Deadline in ${leadTxt(m)}: ${x.title}`, `Deadline in ${leadTxt(m)}: ${x.title}`) : L(`Deadline jetzt: ${x.title}`, `Deadline now: ${x.title}`),
-          body: [`${rel(x.due)}${x.dueT ? ', ' + fT(x.dueT) : L(', bis Tagesende', ', end of day')}`, x.prio ? L(`Priorität ${PRIO()[x.prio][1].toLowerCase()}`, `${PRIO()[x.prio][1]} priority`) : '', x.flag ? L('markiert', 'flagged') : '', x.note ? x.note.split('\n')[0].slice(0, 80) : ''].filter(Boolean).join(' · ') });
+          body: [`${rel(x.due)}${x.dueT ? ', ' + fT(x.dueT) : L(', bis Tagesende', ', end of day')}`, x.prio ? L('priorisiert', 'prioritized') : '', x.note ? x.note.split('\n')[0].slice(0, 80) : ''].filter(Boolean).join(' · ') });
       }
     }
   }
@@ -92,9 +92,9 @@ function widgetData(days = 7){
     const k = addD(k0, i), d = pd(k), at = m => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime();
     const list = occ(k).filter(o => !o.skipped);
     const b = list.map(o => ({ s: at(tmin(o.start)), e: at(tmin(o.end)), t: o.title, c: colHex(o.color, false), cd: colHex(o.color, true), i: o.icon,
-      n: todoItems(o).filter(x => !x.done).length, dl: dlsIn(k, tmin(o.start), tmin(o.end)).length ? 1 : 0 }));
-    const td = i < 2 ? list.flatMap(o => todoItems(o).filter(x => !x.done).map(x => ({ t: x.title, p: x.prio || 0, f: x.flag ? 1 : 0, b: o.title, s: at(tmin(o.start)), c: colHex(o.color, false) }))) : [];
-    const dl = D.todos.filter(x => x.due === k).map(x => ({ t: x.title, at: dueAt(x), p: x.prio || 0, f: x.flag ? 1 : 0, tm: x.dueT ? 1 : 0 }));
+      n: todoItems(o).filter(x => !x.done).length, dl: todosAt(k, o.id).some(marked) ? 1 : 0 }));   // dl = 1: ein To-Do darin ist priorisiert oder hat eine Deadline (wie das „!“ in der Woche)
+    const td = i < 2 ? list.flatMap(o => todoItems(o).filter(x => !x.done).map(x => ({ t: x.title, p: x.mk ? 1 : 0, f: 0, b: o.title, s: at(tmin(o.start)), c: colHex(o.color, false) }))) : [];
+    const dl = D.todos.filter(x => x.due === k).map(x => ({ t: x.title, at: dueAt(x), p: 1, f: 0, tm: x.dueT ? 1 : 0 }));
     out.days.push({ k, b, td, dl });
   }
   return out;
@@ -105,7 +105,8 @@ function widgetSync(){ if (NATIVE) post('widget', { json: JSON.stringify(widgetD
 function widgetStat(){ try { return JSON.parse(localStorage.getItem(WIDGET_KEY) || '{}') || {}; } catch (e) { return {}; } }
 window.__nativeWidget = r => {
   if (!r || typeof r !== 'object') return;
-  try { localStorage.setItem(WIDGET_KEY, JSON.stringify({ ok: !!r.ok, why: String(r.why || ''), group: String(r.group || ''), ext: !!r.ext, at: Date.now() })); } catch (e) {}
+  // seen = wann iOS das Widget zuletzt gestartet hat (0 = nie), placed = Widgets auf dem Home-Bildschirm (-1 = unbekannt)
+  try { localStorage.setItem(WIDGET_KEY, JSON.stringify({ ok: !!r.ok, why: String(r.why || ''), group: String(r.group || ''), ext: !!r.ext, seen: +r.seen || 0, placed: Number.isFinite(+r.placed) ? +r.placed : -1, at: Date.now() })); } catch (e) {}
   if (ui.tab === 'set' && ui.sub[ui.sub.length - 1] === 'widgets' && !stack.length) safe('widget', render);
 };
 let pushT = null;
@@ -487,6 +488,7 @@ function tick(){
   clearTimeout(tickT);
   if (document.hidden) return;
   if (G){ if (Date.now() - (G.t || 0) > 30000 && !busy()) cancelGesture(); else return; }   // hängende Geste lösen
+  if (RS) return;   // eine Liste wird gerade sortiert
   if (busy()){ tickT = setTimeout(tick, 1500); return; }
   const t = today();
   if (t !== ui.lastToday){ if (ui.week === wkStart(ui.lastToday)) ui.week = wkStart(t); ui.lastToday = t; OCC.clear(); if (purgeOld()) save(); refreshAll(); schedulePush(); return; }
@@ -510,6 +512,7 @@ function onResume(){
 // Zustände, die nach einer Unterbrechung hängen bleiben könnten
 function unstick(){
   if (G) cancelGesture();
+  if (RS) endRow(RS.pid, true);
   if (WT) wtEnd();
   if (sw){ sw = null; }
   pageClear(); veilEl.classList.remove('on');
