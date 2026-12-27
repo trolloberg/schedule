@@ -1,4 +1,4 @@
-# Schedule 4.3 – Überblick für Entwickler
+# Schedule 4.4 – Überblick für Entwickler
 
 Schedule ist eine private Stundenplan-App fürs iPhone: eine feste **Master-Woche** aus wiederkehrenden Blöcken („Blocker“),
 dazu Abweichungen pro Tag, To-Dos und eine kleine Statistik. Die App ist nicht im App Store, sie wird per Sideloading
@@ -9,13 +9,13 @@ aufs eigene iPhone geladen. Sie braucht kein Internet, hat keinen Server und kei
 
 | | |
 |---|---|
-| Version | 4.3.0 (Build 4), Datenformat `DATA_V = 7` (seit 4.3: `ord`, `log`, `prio` nur 0/1) |
+| Version | 4.4.0 (Build 5), Datenformat `DATA_V = 8` (seit 4.4: `mh` = Verlauf der Master-Woche; seit 4.3: `ord`, `log`, `prio` nur 0/1) |
 | Plattform | iOS 17 oder neuer, nur iPhone, nur Hochformat |
 | Kennung | `io.github.trolloberg.schedule`, Widget `io.github.trolloberg.schedule.widget`, App-Gruppe `group.io.github.trolloberg.schedule` |
 | Sprachen | Swift (UIKit, SwiftUI und WidgetKit für die Widgets, Swift-5-Sprachmodus) und HTML/CSS/JavaScript ohne Framework |
 | Abhängigkeiten | keine (kein CocoaPods, kein SPM, kein npm in der App) |
 | Gebaut mit | Xcode 26.6, iOS-SDK 26.5, Swift 6.3 auf GitHub Actions (`macos-latest`) |
-| Tests | 1156 automatische Prüfungen der Oberfläche (Playwright) und 16 Starts im Simulator |
+| Tests | 1207 automatische Prüfungen der Oberfläche (Playwright) und 16 Starts im Simulator |
 
 ## Wo anfangen?
 
@@ -153,7 +153,13 @@ Die Oberfläche schickt nach jeder Änderung `widgetData()` (7 Tage, To-Dos für
 eines Blockers und an Mitternacht (36 Stunden voraus), Countdowns laufen über `Text(timerInterval:)` ohne Neuzeichnen. Ein Tipp öffnet `schedule://today`.
 
 Die App-Gruppe wird zur Laufzeit gesucht (`WStore.groupCandidates()`): zuerst `ALTAppGroups` aus der Info.plist (setzt AltStore beim Signieren),
-dann die Gruppen aus `embedded.mobileprovision`, zuletzt `group.io.github.trolloberg.schedule`. Ohne passende Gruppe meldet `__nativeWidget` den Grund,
+dann die Gruppen aus `embedded.mobileprovision` und (seit 4.4) aus der eingebetteten Signatur der laufenden Datei (`WSign.signed()` sucht den
+Entitlements-Blob `FA DE 71 71`), zuletzt `group.io.github.trolloberg.schedule`. **Seit 4.4 gibt es einen Ersatzweg ohne App-Gruppe:** Findet
+`WidgetBridge` keinen Gruppen-Container, legt es die Daten als Schlüsselbund-Eintrag ab (`WKeychain`, Dienst `io.github.trolloberg.schedule.widget`,
+Konten `plan` und `seen`, `kSecAttrAccessibleAfterFirstUnlock`), und zwar in jeder `keychain-access-groups`-Gruppe aus der Signatur (sonst aus dem Profil).
+Das Widget liest dort, wenn es keine Gruppe findet. Das klappt nur, wenn App und Widget eine Schlüsselbund-Gruppe teilen (etwa `TEAMID.*` aus dem Profil);
+ob Sideloadly so signiert, ist auf echtem Gerät ungeprüft. `__nativeWidget` meldet `via` (`group`/`keychain`), `team`, `pg`/`sg` (App-Gruppen in Profil/Signatur),
+`kc` (Schlüsselbund-Gruppen) und `alt`; Einstellungen › Widgets zeigt sie unter „Technische Details“. Ohne passende Gruppe meldet `__nativeWidget` den Grund,
 Einstellungen › Widgets zeigt ihn an. Seit 4.3 meldet das Widget außerdem bei jedem Start einen Zeitstempel (`WStore.markSeen`, Datei
 `schedule-widget-seen.txt` in der App-Gruppe), und `WidgetBridge` fragt `WidgetCenter.getCurrentConfigurations` ab. Liegen Widgets auf dem Home-Bildschirm,
 die iOS nie gestartet hat (`placed > 0`, `seen = 0`), zeigt Einstellungen › Widgets „iOS startet die Widgets nicht“: Dann bleibt das Widget ein grauer Platzhalter,
@@ -168,13 +174,13 @@ und `Schedule-ohne-Widgets.ipa`. Im Debug-Build zeichnet `WidgetBridge.renderPre
 Mit einer kostenlosen Apple-ID läuft eine selbst geladene App 7 Tage. `AppInfo.expiry` liest das Datum aus
 `embedded.mobileprovision` (`ExpirationDate`), die Oberfläche zeigt es unter Einstellungen › Über Schedule und warnt zwei Tage vorher.
 
-## Datenmodell (`DATA_V = 7`)
+## Datenmodell (`DATA_V = 8`)
 
 Beschrieben am Anfang des Abschnitts „Daten“ in [`web-src/p2_core.js`](web-src/p2_core.js). Gekürztes Beispiel:
 
 ```jsonc
 {
-  "v": 7,
+  "v": 8,
   // Master-Woche: wiederkehrende Blocker, days 1 = Montag … 7 = Sonntag, rt = To-Dos bei jedem Termin
   "slots": [{ "id": "m3k9a1", "title": "Training", "desc": "", "start": "18:00", "end": "19:30",
               "days": [2, 4], "color": "green", "icon": "barbell", "rt": [{ "id": "r1", "title": "Tasche packen" }] }],
@@ -198,6 +204,8 @@ Beschrieben am Anfang des Abschnitts „Daten“ in [`web-src/p2_core.js`](web-s
   "ord":  { "2026-11-13": { "m3k9a1": ["r:r1", "t:t7"] } },
   // erledigte To-Dos für „Diese Woche“ (seit v7): t Titel, at erledigt um, k Termin-Datum, b/c/i Blocker, r 1 = wiederkehrend; 42 Tage, höchstens 600
   "log":  [{ "t": "Mails", "at": 1794560000000, "k": "2026-11-13", "o": "m3k9a1", "id": "t9", "b": "Training", "c": "green", "i": "barbell", "r": 0 }],
+  // Verlauf der Master-Woche (seit v8): u = letzter Tag, an dem dieser Stand galt, s = Blocker wie in "slots"; älteste zuerst, höchstens 60
+  "mh":   [{ "u": "2026-12-26", "s": [{ "id": "m3k9a1", "title": "Training", "start": "17:00", "end": "18:30", "days": [1, 3], "color": "green", "icon": "barbell", "rt": [] }] }],
   "set":  { "theme": "auto", "lang": "auto", "clock": "auto", "ws": 1, "snap": 15, "dur": 60, "dayS": 7, "dayE": 23,
             "push": { "on": 0, "url": "", "lead": 0, "exp": 0, "snd": "std", "off": [], "x": 1, "td": 0, "tds": "std",
                       "dl": 0, "dlL": [60, 0], "dlP": 0, "dls": "kristall", "day": 0, "dayT": "07:30", "days": "sanft" }, "tut": 3 }
@@ -207,7 +215,21 @@ Beschrieben am Anfang des Abschnitts „Daten“ in [`web-src/p2_core.js`](web-s
 Grundidee: Die Master-Woche wird beim Bearbeiten einer konkreten Woche **nie** verändert. Änderungen landen als Abweichung in `ov[Datum]`.
 `occ(datum)` setzt daraus die Termine eines Tages zusammen (mit Zwischenspeicher `OCC`, der bei jedem `save()` geleert wird).
 `migrate()` hebt alte Stände an (4.0 → 4.1: `dueT` und `flag` für To-Dos, neue Felder in `push`, `tpl` aus den bisherigen einmaligen Blockern;
-4.2 → 4.3: jede Priorität 1–3 und jede Markierung wird `prio: 1`, `flag` fällt weg, `ord` und `log` kommen leer dazu).
+4.2 → 4.3: jede Priorität 1–3 und jede Markierung wird `prio: 1`, `flag` fällt weg, `ord` und `log` kommen leer dazu;
+4.3 → 4.4: `mh` kommt leer dazu).
+
+### Neu in 4.4
+
+- **Verlauf der Master-Woche** (`D.mh`, `p2_core.js`): `[{ u: "JJJJ-MM-TT", s: [Blocker] }]`, älteste zuerst, höchstens 60 (`MH_MAX`). `u` ist der letzte Tag,
+  an dem dieser Stand galt. `save()` ruft zuerst `noteMaster()`: Hat sich `D.slots` gegenüber `MASTER_J` geändert, wird der alte Stand mit `u = gestern` abgelegt
+  (mehrere Änderungen am selben Tag ergeben einen Eintrag). `slotsAt(datum)` liefert den Stand eines Tages, `occ()` baut darauf, `baseAt(datum, id)` ersetzt
+  `slotById` überall, wo ein konkreter Tag gemeint ist (Bearbeiten nur an diesem Tag, Verschieben, Einsetzen, Überspringen von Zeiträumen).
+  Löschen eines Master-Blockers entfernt nur Abweichungen und Zuordnungen ab heute. Ein neuer Master-Blocker gilt ab heute (beim allerersten Einrichten ab sofort).
+  `replaceData()` setzt `MASTER_J` neu, damit ein geladenes Backup nicht als Änderung gilt.
+- **Deadline-Uhrzeit** (`todoSheet` in `p6_sheets.js`): Datum- und Uhrzeitfeld werden nicht mehr neu gezeichnet, wenn sich ihr Wert ändert. iOS meldet `change`
+  schon während das Rad dreht; das Neuzeichnen ersetzte das Feld und schloss die Auswahl. Jetzt schaltet `dueUI()` nur Sichtbarkeit und Texte um (`#tdTime`, `#tdNoDue`, `#tdLeft`).
+- **Widgets ohne App-Gruppe:** Schlüsselbund-Ersatzweg und Signatur-Leser (siehe „Widgets“), neue Zustände und „Technische Details“ in Einstellungen › Widgets
+  (`widgetState`, `widgetLabel` in `p4_views.js`).
 
 ### Neu in 4.3
 
@@ -306,17 +328,18 @@ for f in sw.js manifest.webmanifest icon-192.png icon-512.png; do git show origi
 node web-src/tests/tnative.js                    # gibt am Ende "pass N fail M" aus
 ```
 
-So nachgeprüft am 27.12.2026 (4.3.0): alle 1156 Prüfungen grün.
+So nachgeprüft am 27.12.2026 (4.4.0): alle 1207 Prüfungen grün.
 `tstab` läuft länger als sechs Minuten. `tmigrate.js` braucht die alte Web-App 3.3.0 (Adresse über die Umgebungsvariable `OLD`,
 sonst `http://localhost:8099/repos/schedule/index.html`). Die Backups, die `tfull.js` lädt, liegen im Repo unter `web-src/tests/fixtures/`.
 
 | Test | Prüfungen | Thema |
 |---|---:|---|
+| `t44.js` | 50 | Neu in 4.4: Verlauf der Master-Woche (Bearbeiten, zweimal am selben Tag, Tage ändern, To-Dos, Löschen mit Rückgängig, nur an einem vergangenen Tag, neuer Tag, Neuladen, Woche), Umzug v7 → v8 und Prüfung von `mh`, Deadline-Felder bleiben beim Ändern dieselben, Restzeit, Widget-Diagnose in allen Zuständen |
 | `t43.js` | 96 | Neu in 4.3: Zuordnen öffnet den Blocker (auch neuer Blocker an freier Stelle), To-Dos sortieren (Blocker und Heute), 2 Sekunden halten ersetzt 1:1 (Verschieben und Kopie), Kopie länger/kürzer, „!“ statt Punkt, Heute ohne „Nur heute“, Feld für neue To-Dos immer leer, „Diese Woche“, Widget-Daten und Selbstdiagnose, Umzug v6 → v7 |
 | `t41.js` | 63 | Neu in 4.1/4.2: Wochenregeln (überschreiben), Einsetzen aus der Bibliothek mit Tag und Uhrzeit, Heute ohne Lücken, Aufgaben mit Priorität und Deadline, Mitteilungen, Widget-Daten, Umzug v5 → v6 |
 | `tnative.js` | 115 | Zusammenspiel mit der App (Brücke nachgestellt): Datenkopie, Mitteilungen, Backup, Statusleiste, Ränder |
 | `tmigrate.js` | 49 | Umzug: Backup aus der Web-App 3.3.0 laden |
-| `tfull.js` | 127 | Gesamtablauf der Oberfläche, Backups aus v1 und v2 |
+| `tfull.js` | 128 | Gesamtablauf der Oberfläche, Backups aus v1 und v2 |
 | `t33.js`, `t32.js` | 89, 47 | Funktionen aus 3.3 und 3.2 |
 | `tedit.js`, `tmove.js` | 68, 69 | Bearbeiten-Modus und Verschieben in der Woche (überschreiben statt schieben) |
 | `tstab.js` | 431 | Stabilität mit Zufallsschritten |
@@ -333,7 +356,7 @@ sonst `http://localhost:8099/repos/schedule/index.html`). Die Backups, die `tful
 | [`DataStore.swift`](Schedule/DataStore.swift) | 144 | zweite Datenkopie, Tagessicherungen, Aufräumen alter Sicherungen |
 | [`Reminders.swift`](Schedule/Reminders.swift) | 232 | lokale Mitteilungen planen (mit eigenem Ton), Erlaubnis, Antwort auf angetippte Mitteilungen |
 | [`Sounds.swift`](Schedule/Sounds.swift) | 57 | kopiert die Töne nach `Library/Sounds`, Vorhören |
-| [`WidgetBridge.swift`](Schedule/WidgetBridge.swift) | 89 | schreibt die Widget-Daten in die App-Gruppe und frischt die Widgets auf, zeichnet in Debug Vorschaubilder |
+| [`WidgetBridge.swift`](Schedule/WidgetBridge.swift) | 114 | schreibt die Widget-Daten in die App-Gruppe (sonst in den Schlüsselbund) und frischt die Widgets auf, zeichnet in Debug Vorschaubilder |
 | [`Support.swift`](Schedule/Support.swift) | 137 | feste Werte, Hell/Dunkel, Farben aus Hex, Haptik, App-Infos und Ablaufdatum, Prüfprotokoll und Selbsttest (Debug) |
 | [`Info.plist`](Schedule/Info.plist) | 84 | Name, Version, Hochformat, Ordner der App in „Dateien“ sichtbar (`UIFileSharingEnabled`) |
 | [`AppGroup.entitlements`](Schedule/AppGroup.entitlements) | 10 | App-Gruppe für die Widgets |
@@ -343,7 +366,7 @@ Widget-Erweiterung (`ScheduleWidget/`):
 | Datei | Zeilen | Aufgabe |
 |---|---:|---|
 | [`ScheduleWidget.swift`](ScheduleWidget/ScheduleWidget.swift) | 76 | die zwei Widgets „Jetzt“ (mittel) und „Heute“ (groß), Zeitleiste der Einträge |
-| [`WidgetShared.swift`](ScheduleWidget/WidgetShared.swift) | 572 | Datenformat, Lesen aus der App-Gruppe, Ansichten beider Widgets (hell und dunkel); auch Teil der App |
+| [`WidgetShared.swift`](ScheduleWidget/WidgetShared.swift) | 728 | Datenformat, Lesen aus der App-Gruppe oder dem Schlüsselbund, Signatur-Leser, Ansichten beider Widgets (hell und dunkel); auch Teil der App |
 | [`Info.plist`](ScheduleWidget/Info.plist) | 29 | Erweiterung `com.apple.widgetkit-extension` |
 
 Sicherheit: Die Web-Ansicht lädt nur `app://`, `about:` und `blob:`. Links nach draußen öffnen sich in Safari. Die Brücke nimmt nur Nachrichten der eigenen Seite an.
@@ -377,7 +400,7 @@ Der Schema-Handler lässt keine Pfade außerhalb von `www` zu.
 | `web-src/p5_edit.js` | 656 | Bearbeiten-Modus |
 | `web-src/p6_sheets.js` | 403 | Blätter |
 | `web-src/p7_app.js` | 577 | Mitteilungen, Widgets, Backup, Start |
-| `web-src/tests/*.js` | 2637 | 11 Testdateien, 1156 Prüfungen |
+| `web-src/tests/*.js` | 2835 | 12 Testdateien, 1207 Prüfungen |
 | `web-src/tests/fixtures/` | | Backups der Versionen 1 und 2 für `tfull.js` |
 | `ci/simtest.sh` | 149 | Prüfung im Simulator |
 | `ci/wachhund.sh` | 42 | Zeitgrenze für die Prüfung |
@@ -391,13 +414,14 @@ Zusammen: rund **1 900 Zeilen Swift** (davon 700 für die Widgets) und **3 850 Z
 
 | Zweig | Inhalt |
 |---|---|
-| `ios-app` | iPhone-App 4.3 (dieser Code) |
+| `ios-app` | iPhone-App 4.4 (dieser Code) |
 | `ios-build` | nur Bau-Ergebnisse (App-Datei, Bildschirmfotos, Protokolle), wird bei jedem Bau neu geschrieben |
 | `gh-pages` | Web-App 3.3.0 unter https://trolloberg.github.io/schedule/ (Standard-Zweig, nur noch für den Umzug der Daten) |
 
 ## Offen
 
 - Noch nicht auf einem echten iPhone geprüft: Signieren mit Sideloadly, Haptik, Mitteilungen auf dem Sperrbildschirm, echtes Ablaufdatum,
-  eigene Töne. Widgets: Mit Sideloadly und kostenloser Apple-ID bleiben sie grau (keine App-Gruppe, Erweiterung startet nicht), mit AltStore oder SideStore sollten sie gehen.
-  Einstellungen › Widgets zeigt seit 4.3, welcher Fall vorliegt.
+  eigene Töne. Widgets: Sideloadly mit kostenloser Apple-ID vergibt keine App-Gruppe (das Widget läuft, zeigt aber „Öffne Schedule“).
+  4.4 versucht den Schlüsselbund als Ersatz (ungeprüft); sicher gehen Impactor, AltStore oder SideStore (registrieren App-Gruppen) oder ein bezahltes Konto.
+  Einstellungen › Widgets zeigt, welcher Fall vorliegt, samt technischer Details.
 - Mit kostenloser Apple-ID muss die App alle 7 Tage neu geladen werden (die Daten bleiben erhalten).

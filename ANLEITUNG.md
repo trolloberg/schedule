@@ -1,6 +1,6 @@
 # Schedule als echte iPhone-App installieren
 
-Stand: 27.12.2026 (Version 4.3)
+Stand: 27.12.2026 (Version 4.4)
 
 ## Kurz erklärt
 
@@ -19,7 +19,16 @@ Eines musst du vorher wissen: Die App kommt nicht aus dem App Store. Mit einer k
 
 Die Anleitung ist für einen Windows-PC geschrieben. Mit einem Mac geht es fast genauso, siehe „Alternative Wege“ ganz unten.
 
-## Update auf Version 4.3
+## Update auf Version 4.4
+
+Das Update geht wie immer: Backup sichern, die neue `Schedule.ipa` (4.4) mit Sideloadly **über** die alte App installieren, dieselbe Apple-ID nehmen, die alte App **nicht** löschen. Unter Einstellungen › Über Schedule steht danach 4.4.0. Deine Daten bleiben vollständig erhalten.
+
+Neu in 4.4:
+
+- **Master-Woche ändern, ohne die Vergangenheit zu ändern:** Änderst du einen Blocker der Master-Woche (Zeit, Tage, Name, To-Dos) oder löschst du einen, gilt das ab heute. Vergangene Tage und Wochen bleiben, wie sie waren, samt der To-Dos, die dort hingen. Ab dem Update merkt sich Schedule jeden Stand. Was vor dem Update in der Vergangenheit lag, zeigt den Stand vom Tag des Updates.
+- **Uhrzeit einer Deadline:** Die Auswahl für Datum und Uhrzeit bleibt beim Drehen offen und bricht nicht mehr ab. Die Restzeit steht sofort darunter.
+- **Widgets ohne App-Gruppe:** Bekommt Schedule beim Laden keine App-Gruppe (so wie bei Sideloadly), versucht es jetzt einen zweiten Weg über den Schlüsselbund des iPhones. Ob das klappt, siehst du unter Einstellungen › Widgets. Dort stehen jetzt auch **Technische Details**. Mehr dazu im Abschnitt „Widgets zum Laufen bringen: der Plan“.
+
 
 Das Update geht genauso wie bei 4.1 und 4.2: Backup sichern, die neue `Schedule.ipa` (4.3) mit Sideloadly **über** die alte App installieren, dieselbe Apple-ID nehmen, die alte App **nicht** löschen. Unter Einstellungen › Über Schedule steht danach 4.3.0. Deine Daten werden dabei automatisch angepasst: Jede frühere Priorität und jede Markierung wird zu „priorisiert“.
 
@@ -66,15 +75,43 @@ Es gibt zwei Widgets: **Jetzt** (mittel, 4x2) zeigt den Blocker, in dem du gerad
 2. Tippe oben links auf **Bearbeiten** und dann auf **Widget hinzufügen**.
 3. Suche **Schedule**, wische zu „Jetzt“ oder „Heute“ und tippe auf **Widget hinzufügen**.
 
-### Wenn die Widgets grau bleiben
+### Wenn die Widgets nur „Öffne Schedule“ oder graue Kästen zeigen
 
-Zeigt ein Widget nur graue Kästen, startet iOS die Widget-Erweiterung gar nicht. Das liegt nicht an Schedule, sondern daran, wie die App aufs iPhone kommt: Sideloadly mit kostenloser Apple-ID richtet keine sogenannte App-Gruppe ein und signiert das Widget nicht vollständig. Dafür braucht es **keinen Server**. Was du in Schedule unter Einstellungen › Widgets siehst:
+App und Widget sind für iOS zwei getrennte Programme. Sie brauchen einen gemeinsamen Speicher, damit das Widget deinen Plan sieht. Normalerweise ist das eine sogenannte **App-Gruppe**. Die vergibt das Programm, mit dem du Schedule aufs iPhone lädst. Sideloadly tut das mit kostenloser Apple-ID nicht. Ein Server ist dafür **nicht** nötig. Was du in Schedule unter Einstellungen › Widgets siehst:
 
 - **Verbunden:** Alles gut. Darunter steht, wann das Widget zuletzt gezeichnet wurde.
+- **Verbunden über den Schlüsselbund:** Es gibt keine App-Gruppe, der Ersatzweg aus 4.4 klappt aber. Auch gut.
+- **Bereit, noch kein Widget gesehen:** Leg ein Widget auf den Home-Bildschirm, öffne Schedule und tippe auf „Widgets jetzt aktualisieren“.
+- **Das Widget kommt nicht an den Plan** oder **Keine Verbindung:** Weder App-Gruppe noch Ersatzweg. Das Widget zeigt nur „Öffne Schedule“.
 - **iOS startet die Widgets nicht:** Schedule liefert die Daten, iOS lässt das Widget aber nicht laufen. Das sind die grauen Kästen.
-- **Keine Verbindung:** Es gibt keine App-Gruppe. Die Widgets bleiben grau oder zeigen nur „Öffne Schedule“.
 
-In beiden letzten Fällen hilft ein anderes Werkzeug zum Laden. Der Rest von Schedule funktioniert auch ohne Widgets ganz normal.
+Darunter stehen die **Technischen Details**: Team-ID, App-Gruppen und Schlüsselbund-Gruppen, so wie das Programm zum Laden sie vergeben hat. Ein Bildschirmfoto davon reicht mir, um zu sehen, woran es liegt. Der Rest von Schedule funktioniert auch ohne Widgets ganz normal.
+
+### Widgets zum Laufen bringen: der Plan
+
+Geh die Stufen der Reihe nach durch. Sobald unter Einstellungen › Widgets „Verbunden“ steht, bist du fertig.
+
+1. **Version 4.4 wie gewohnt mit Sideloadly laden (5 Minuten, nichts Neues).** Danach ein Widget auf den Home-Bildschirm legen, Schedule öffnen, Einstellungen › Widgets › „Widgets jetzt aktualisieren“. Steht dort „Verbunden über den Schlüsselbund“, bist du fertig. Ob Sideloadly App und Widget dafür passend signiert, konnte ich ohne echtes iPhone nicht prüfen. Steht dort etwas anderes, schick mir ein Bildschirmfoto der Technischen Details und mach mit Stufe 2 weiter.
+2. **Impactor statt Sideloadly (kostenlos, etwa 20 Minuten).** [Impactor](https://github.com/khcrysalis/impactor) ist ein freies Programm für Windows, das wie Sideloadly funktioniert, aber App-Gruppen für App und Widget einrichtet. Es hängt deine Team-ID an den Namen der Gruppe, Schedule findet die umbenannte Gruppe selbst. Schritte im nächsten Abschnitt.
+3. **AltStore (kostenlos, etwa 30 Minuten).** Bewährter Weg, der App-Gruppen auch mit kostenloser Apple-ID einrichtet. Dafür läuft AltServer auf dem PC. Schritte weiter unten.
+4. **Bezahltes Entwicklerkonto (99 US-Dollar im Jahr).** Dann bekommt Schedule die App-Gruppe sicher, auch mit Sideloadly, und läuft ein Jahr statt 7 Tage. Das lohnt sich, wenn du später auch eigene Apps für Kunden baust.
+
+Bei Stufe 2 und 3 ist Schedule für das iPhone eine andere App. Deine Daten wandern nur über ein Backup mit. Sichere es deshalb vorher und lösche die alte App erst, wenn das Backup in iCloud Drive liegt.
+
+### Widgets mit Impactor zum Laufen bringen (kostenlos)
+
+Ich konnte Impactor ohne echtes iPhone nicht selbst ausprobieren. Die Schritte stammen aus der Anleitung von Impactor.
+
+1. **Backup sichern.** In Schedule: Einstellungen › Backup sichern › „In Dateien sichern“ › iCloud Drive. In der Dateien-App nachsehen, ob die Datei `schedule-backup-…` dort liegt.
+2. **Impactor installieren.** Auf [github.com/khcrysalis/impactor](https://github.com/khcrysalis/impactor) rechts unter „Releases“ die neueste Fassung für Windows laden und installieren. iTunes muss installiert bleiben, Impactor braucht dessen Treiber.
+3. **Platz schaffen.** Höchstens 3 selbst geladene Apps sind mit kostenloser Apple-ID erlaubt. Lösche die alte Schedule-App (aus Sideloadly) erst, wenn das Backup sicher liegt.
+4. **iPhone verbinden.** Per Kabel anschließen, entsperren, „Vertrauen“ tippen.
+5. **Anmelden.** In Impactor mit derselben Apple-ID anmelden wie bei Sideloadly, den Code der Zwei-Faktor-Anmeldung eingeben.
+6. **Schedule laden.** `Schedule-4.4.ipa` auswählen und auf Installieren klicken. Das dauert etwa eine Minute.
+7. **Freigeben.** Auf dem iPhone unter Einstellungen › Allgemein › VPN & Geräteverwaltung der Apple-ID vertrauen.
+8. **Daten laden und prüfen.** Schedule öffnen › Einstellungen › „Backup laden“. Dann ein Widget auf den Home-Bildschirm legen und unter Einstellungen › Widgets nachsehen: Dort sollte „Verbunden“ stehen.
+
+**Erneuern:** Auch mit Impactor läuft die App 7 Tage. Zum Erneuern Schedule in Impactor einfach noch einmal installieren, die Daten bleiben dabei.
 
 ### Widgets mit AltStore zum Laufen bringen (kostenlos)
 
