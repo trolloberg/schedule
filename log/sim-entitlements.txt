@@ -1,0 +1,2 @@
+Executable=/Users/runner/work/schedule/schedule/build/sim/Build/Products/Debug-iphonesimulator/Schedule.app/Schedule
+[Dict]
