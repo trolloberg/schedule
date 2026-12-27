@@ -159,3 +159,49 @@ widget previews
 widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
 widget via=group team= sg= pg= kc=
 notify provisional n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t9","input":true,"accept":".json,application/json"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t8"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t11","slots":11,"button":true,"field":true,"active":"nt"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+js {"step":"t11-later","active":"nt","inner":874,"vv":"874@0","scrollY":0,"safe":{"env":"0px/0px","used":"62px/34px","nst":"62px","at":3632}}
+notify provisional n=0
+notify provisional n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t10"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=0
+js {"step":"t10-later","toast":"","hidden":false}
