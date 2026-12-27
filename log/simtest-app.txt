@@ -1,0 +1,192 @@
+io.github.trolloberg.schedule: 6216
+[14 s] gestartet: 01-erster-start (Start dauerte 2 s, Last { 598.88 288.77 126.10 })
+io.github.trolloberg.schedule: 7220
+[42 s] gestartet: 02-heute (Start dauerte 2 s, Last { 668.20 334.89 148.44 })
+io.github.trolloberg.schedule: 7792
+[71 s] gestartet: 03-woche (Start dauerte 4 s, Last { 738.36 383.73 172.60 })
+io.github.trolloberg.schedule: 8573
+[89 s] gestartet: 04-einstellungen (Start dauerte 3 s, Last { 764.57 406.85 184.54 })
+io.github.trolloberg.schedule: 9640
+[109 s] gestartet: 05-mitteilungen (Start dauerte 2 s, Last { 795.53 437.09 200.55 })
+io.github.trolloberg.schedule: 10222
+[129 s] gestartet: 05b-produktivitaet (Start dauerte 3 s, Last { 824.07 466.82 216.71 })
+io.github.trolloberg.schedule: 10935
+[145 s] gestartet: 05c-einsetzen (Start dauerte 1 s, Last { 838.77 487.57 228.48 })
+io.github.trolloberg.schedule: 11559
+[161 s] gestartet: 05e-diese-woche (Start dauerte 1 s, Last { 859.93 515.17 244.40 })
+io.github.trolloberg.schedule: 12498
+[178 s] gestartet: 05d-mitteilungen-optionen (Start dauerte 2 s, Last { 865.54 533.30 255.60 })
+io.github.trolloberg.schedule: 13263
+[194 s] gestartet: 06-dunkel (Start dauerte 1 s, Last { 869.94 550.54 266.60 })
+io.github.trolloberg.schedule: 13835
+[211 s] gestartet: 07-geleert (Start dauerte 1 s, Last { 878.18 573.08 281.28 })
+io.github.trolloberg.schedule: 14393
+[224 s] gestartet: 08-nach-dem-leeren (Start dauerte 1 s, Last { 881.42 583.80 288.49 })
+[239 s] Teil „app“ zu Ende
+---- Prüfprotokoll ----
+selftest expiry 1795082400 ok
+selftest files daily=0 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t1","safe":{"env":"0px/0px","used":"62px/34px","nst":"62px","at":5847},"tutorial":true,"skipTop":72}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify notDetermined n=0
+js {"step":"t1-env","safe":{"env":"62px/34px","used":"62px/34px","nst":"62px","at":8527},"polls":2}
+js {"step":"t1-later","safe":{"env":"62px/34px","used":"62px/34px","nst":"-","at":10031}}
+selftest expiry 1795082400 ok
+selftest files daily=0 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t2","native":true,"version":"4.4.0","url":"app://schedule/index.html","lang":"de-DE","info":{"version":"4.4.0","ios":"26.2","safe":{"t":62,"b":34},"build":"5","lang":"de"},"ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148","safe":{"env":"0px/0px","used":"62px/34px","nst":"62px","at":568},"size":"402x874","dpr":3,"tutorial":true,"storedBefore":false,"hidden":false,"sw":false,"secure":true,"slots":11,"todos":2,"stored":true,"mod":"1797844320021"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify notDetermined n=0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+js {"step":"t2-later","safe":{"env":"62px/34px","used":"62px/34px","nst":"62px","at":3183}}
+notify notDetermined n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t3","slots":11,"todos":2,"restored":false,"stored":true,"tut":3,"tutorial":false}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify notDetermined n=0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify notDetermined n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t4","phase":1,"slots":11,"cleared":true}
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t4","phase":2,"slots":11,"todos":2,"restored":true,"stored":true}
+notify notDetermined n=0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify notDetermined n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t5","before":{"last":1798389368711,"n":0,"until":0,"st":"notDetermined","err":""},"on":0}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+js {"step":"t5-later","on":0,"status":{"last":1798389368711,"n":0,"until":0,"st":"notDetermined","err":""},"text":"gen Blocker, To-Dos und Deadlines des Tages iOS merkt sich höchstens 64 Erinnerungen im Voraus. Schedule legt bei jedem Öffnen nach, Deadlines haben dabei Vorrang. Öffne die App deshalb mindestens einmal pro Woche. Lautlos-Schalter und Fokus gelten auch hier. "}
+notify provisional n=59
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=59
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+js {"step":"t13","todos":6,"top":true,"red":0}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+js {"step":"t13-later","widget":{"ok":true,"why":"","group":"group.io.github.trolloberg.schedule","ext":true,"seen":0,"placed":-1,"via":"group","team":"","pg":"","sg":"","kc":"","alt":false,"at":1797867602375},"top":"AM WICHTIGSTEN\n\n\n!Steuererklärung abgeben\nDeadline Heute, 17:30\nnoch 1 Std. 50 Min.\n"}
+notify provisional n=26
+notify provisional n=26
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t14"}
+js {"step":"t14-later","on":true,"lib":true,"when":true,"sheets":2,"info":"Wird komplett überschrieben: „Sport“Es wird nichts verschoben. Gilt nur für diesen Tag.","marks":1,"old":0}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=26
+notify provisional n=26
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t16"}
+js {"step":"t16-later","sheets":1,"count":{"done":1,"open":28},"log":1,"text":"1/29 KW 52 · 21. Dez. – 27. Dez. 1 erledigt, 28 offen OFFEN 28 Heute Bett machen 06:30 · Morgenroutine Tag planen 06:30 · Morgenroutine !Angebot fertig schreiben 07:30 · Arbeit !Rückruf Steuerberater 07:30 · Arbeit !Präsentation fertig machen 07:30 · Arbeit Dehnen 17:00 · Sport Protein-Shake 17:00 ·"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=26
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=26
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t15","text":"Erinnerungen nach deinem Geschmack Dein iPhone erinnert dich selbst, ohne Server und ohne Internet. Nichts verlässt das Gerät. BLOCKER Wenn ein Blocker beginnt Erinnern Zum Beginn Welche Blocker Alle Ton Glocke TO-DOS Offene To-Dos zum Blocker-Beginn Nennt die To-Dos, die im Blocker noch offen sind Ton Standard (iOS) Erinnert ein Blocker schon, stehen seine To-Dos mit in dieser Mitteilung. Der eig"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+js {"step":"t15-later","status":{"last":1797867604288,"n":26,"until":1798742700000,"st":"provisional","err":""},"plan":["blk glocke Wochenplanung","blk glocke Abendroutine","blk glocke Morgenroutine","day sanft Dein Tag heute"]}
+notify provisional n=59
+notify provisional n=59
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t7","dark":true,"theme":"dark","set":"auto"}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=16
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=16
+selftest expiry 1795082400 ok
+selftest files daily=1 before=0
+load 1 safe=62.0/34.0
+ready 4.4.0
+js {"step":"t12","before":11,"after":0}
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=0
+selftest expiry 1795082400 ok
+selftest files daily=1 before=1
+load 1 safe=62.0/34.0
+ready 4.4.0
+widget previews
+widget ok=true why=- group=group.io.github.trolloberg.schedule ext=true
+widget via=group team= sg= pg= kc=
+notify provisional n=0
+---- Dateien der App ----
+-rw-r--r--  1 runner  staff  461 Dec 27 16:38 Documents/Sicherungen/schedule-2026-12-27.json
+-rw-r--r--  1 runner  staff  3513 Dec 27 16:38 Documents/Sicherungen/schedule-2026-12-27-1638-vorher.json
+-rw-r--r--  1 runner  staff  461 Dec 27 16:38 Library/Application Support/Schedule/daten.json
+Dauer: 239 s
