@@ -139,7 +139,7 @@ function dropOcc(k, b){
 }
 function setOccTime(k, b, s, e){
   if (b.extra){ const x = D.ov[k] && D.ov[k].x.find(y => y.id === b.id); if (x){ x.start = fmtT(s); x.end = fmtT(e); } return; }
-  const m = slotById(b.id); if (!m) return;
+  const m = baseAt(k, b.id); if (!m) return;   // Stand der Master-Woche an diesem Tag
   const r = ensureOs(k, b.id), ed = { ...(r.e || {}), start: fmtT(s), end: fmtT(e) };
   if (ed.start === m.start) delete ed.start;
   if (ed.end === m.end) delete ed.end;
@@ -147,7 +147,7 @@ function setOccTime(k, b, s, e){
 }
 // Neuer Termin an einem Tag. Fiel derselbe Master-Blocker an diesem Tag aus, wird er einfach wieder eingeplant.
 function placeNew(k, x){
-  const m = x.src ? slotById(x.src) : null, p = x.p;
+  const m = x.src ? baseAt(k, x.src) : null, p = x.p;
   if (m && x.rt && m.days.includes(wdOf(k))){
     const r = D.ov[k] && D.ov[k].s[m.id];
     if (r && r.skip){

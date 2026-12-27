@@ -5,8 +5,8 @@ import WidgetKit
 /// Verbindung zu den Widgets: Die Oberfläche schickt den Plan der nächsten Tage, hier wird er in der
 /// App-Gruppe abgelegt und die Widgets zeichnen sich neu.
 ///
-/// Klappt nur, wenn die App beim Laden aufs iPhone eine App-Gruppe bekommen hat (je nach Werkzeug und Apple-ID).
-/// Die Antwort sagt der Oberfläche, ob es geklappt hat, damit sie es in den Einstellungen zeigen kann.
+/// Am sichersten mit App-Gruppe (je nach Werkzeug und Apple-ID). Ohne sie versucht die App seit 4.4 den gemeinsamen
+/// Schlüsselbund. Die Antwort sagt der Oberfläche, ob und wie es geklappt hat, damit sie es in den Einstellungen zeigt.
 enum WidgetBridge {
 
     /// Steckt das Widget in dieser App? (In der Fassung ohne Widgets fehlt es.)
@@ -34,22 +34,34 @@ enum WidgetBridge {
         // Prüfung im Simulator: Bilder der Widgets auch dann, wenn es keine App-Gruppe gibt
         renderPreviews(snap)
         #endif
-        guard let box = WStore.container() else {
+        // Was das Werkzeug zum Laden vergeben hat (für „Technische Details“ in den Einstellungen)
+        out["team"] = WSign.team
+        out["pg"] = WSign.profileGroups.joined(separator: ", ")
+        out["sg"] = WSign.signedGroups.joined(separator: ", ")
+        out["kc"] = WSign.keychainGroups.joined(separator: ", ")
+        out["alt"] = !WSign.altGroups.isEmpty
+        if let box = WStore.container() {
+            do {
+                try data.write(to: box.url.appendingPathComponent(WStore.fileName), options: .atomic)
+            } catch {
+                out["ok"] = false
+                out["why"] = "write"
+                return out
+            }
+            out["via"] = "group"
+            out["group"] = box.group
+        } else if let g = WKeychain.write(data, account: "plan") {
+            // Ersatzweg seit 4.4: gemeinsamer Eintrag im Schlüsselbund. Ob das Widget ihn lesen kann, zeigt „seen“.
+            out["via"] = "keychain"
+            out["group"] = g
+        } else {
             out["ok"] = false
             out["why"] = "group"
             out["groups"] = WStore.groupCandidates().joined(separator: ", ")
             return out
         }
-        do {
-            try data.write(to: box.url.appendingPathComponent(WStore.fileName), options: .atomic)
-        } catch {
-            out["ok"] = false
-            out["why"] = "write"
-            return out
-        }
         WidgetCenter.shared.reloadAllTimelines()
         out["ok"] = true
-        out["group"] = box.group
         out["days"] = snap.days.count
         // Selbstdiagnose für die Einstellungen: Liegen Widgets auf dem Home-Bildschirm, und hat iOS sie schon gestartet?
         // Liegen welche dort, wurden aber nie gestartet, lässt iOS die Widget-Erweiterung nicht laufen (graue Kästen).

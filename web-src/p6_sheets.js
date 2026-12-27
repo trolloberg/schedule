@@ -6,7 +6,7 @@ function nextDate(b, after){
   return null;
 }
 function repeatCard(o){
-  const b = o.extra ? o.base : slotById(o.id), wd = wdOf(o.date);
+  const b = o.extra ? o.base : (o.base || slotById(o.id)), wd = wdOf(o.date);
   let label;
   if (!b) label = L('Einmalig, nur an diesem Tag', 'One-off, this day only');
   else if (o.extra) label = L(`Extra-Termin. Sonst ${daysLabel(b.days)}, ${fR(b.start, b.end)}`, `Extra session. Usually ${daysLabel(b.days)}, ${fR(b.start, b.end)}`);
@@ -152,7 +152,7 @@ function slotEditor(cfg){
   const mode = cfg.mode;
   let base = null, o = null, canScope = false, scope = 'week';
   if (mode === 'tpl'){ if (cfg.slotId){ base = slotById(cfg.slotId); if (!base) return; } }
-  else if (mode === 'occ'){ o = findOcc(cfg.date, cfg.id); if (!o) return; if (o.extra) scope = 'day'; else { base = slotById(o.id); if (!base) return; canScope = true; scope = 'day'; } }
+  else if (mode === 'occ'){ o = findOcc(cfg.date, cfg.id); if (!o) return; if (o.extra) scope = 'day'; else { base = o.base || slotById(o.id); if (!base) return; canScope = !!slotById(o.id); scope = 'day'; } }   // base = Stand der Master-Woche an diesem Tag
   else { canScope = true; scope = 'day'; }
   const week = mode === 'newWeek' ? (cfg.week || weekKeys(wkStart(cfg.day || today()))) : null;
   const src = o || base, isNew = !src, dur = D.set.dur;
@@ -177,7 +177,7 @@ function slotEditor(cfg){
     if (canScope){
       const a = mode === 'newWeek' ? L('Nur an einem Tag', 'One day only') : L(`Nur ${dayWord()}`, `Only ${dayWord()}`);
       h += `<div class="seg" style="margin-top:4px"><button class="${scope === 'day' ? 'on' : ''}" data-a="scope" data-v="day">${a}</button><button class="${scope === 'week' ? 'on' : ''}" data-a="scope" data-v="week">${L('Jede Woche', 'Every week')}</button></div>`
-        + `<div class="gf">${scope === 'day' ? L('Gilt nur für diesen Tag. Deine Master-Woche bleibt, wie sie ist.', 'Applies to this day only. Your master week stays as it is.') : mode === 'newWeek' ? L('Kommt in deine Master-Woche und gilt jede Woche.', 'Goes into your master week and repeats every week.') : L('Ändert deine Master-Woche für jede Woche.', 'Changes your master week for every week.')}</div>`;
+        + `<div class="gf">${scope === 'day' ? L('Gilt nur für diesen Tag. Deine Master-Woche bleibt, wie sie ist.', 'Applies to this day only. Your master week stays as it is.') : mode === 'newWeek' ? L('Kommt in deine Master-Woche und gilt ab heute jede Woche.', 'Goes into your master week and repeats every week from today.') : L('Ändert deine Master-Woche ab heute. Vergangene Wochen bleiben, wie sie waren.', 'Changes your master week from today. Past weeks stay as they were.')}</div>`;
     }
     if (mode === 'newWeek' && scope === 'day') h += `<div class="grp" style="margin-top:14px"><div class="daypick">${week.map(k => `<button class="${k === f.day ? 'on' : ''}" data-a="pday" data-v="${k}">${WD_S()[wdOf(k) - 1]}<b>${pd(k).getDate()}</b></button>`).join('')}</div></div>`;
     h += `<div class="grp" style="margin-top:${canScope ? 14 : 4}px"><div class="cell"><button class="tile ${cc(f.color)}" data-tile data-a="look" aria-label="${L('Farbe und Symbol', 'Color and symbol')}">${I(f.icon)}</button><input class="fi" name="title" value="${esc(f.title)}" placeholder="${L('Name, z. B. Arbeit oder Sport', 'Name, e.g. Work or Gym')}" maxlength="80" autocomplete="off" enterkeyhint="done"></div>`
@@ -225,19 +225,23 @@ function slotEditor(cfg){
       const x = D.ov[cfg.date] && D.ov[cfg.date].x.find(s => s.id === o.id);
       if (x){ const b = x.src ? slotById(x.src) : null; Object.assign(x, vals); if (b && x.desc === b.desc) x.desc = ''; }
     } else if (mode === 'occ'){
-      const live = slotById(base.id); if (!live){ S.close(); return; }
+      const live = slotById(base.id);
       if (scope === 'day'){
-        const e = {}; for (const k of FIELDS) if (!same(vals[k], live[k] ?? '')) e[k] = vals[k];
-        const r = ensureOs(cfg.date, live.id); if (Object.keys(e).length) r.e = e; else delete r.e;
+        // Abweichung gegenüber dem Stand, der an diesem Tag galt (bei vergangenen Tagen ein früherer Stand)
+        const e = {}; for (const k of FIELDS) if (!same(vals[k], base[k] ?? '')) e[k] = vals[k];
+        const r = ensureOs(cfg.date, base.id); if (Object.keys(e).length) r.e = e; else delete r.e;
         cleanOv(cfg.date);
       } else {
+        if (!live){ S.close(); return; }
         Object.assign(live, vals, { days, rt });
         const r = D.ov[cfg.date] && D.ov[cfg.date].s[live.id]; if (r){ delete r.e; cleanOv(cfg.date); }
       }
     } else if (scope === 'day'){ const id = uid(); ensureOv(f.day).x.push({ id, ...vals }); added = { k: f.day, id }; tplAdd(D.tpl, { ...vals, dur: tmin(vals.end) - tmin(vals.start) }); }
     else {
       const id = uid(); D.slots.push({ id, ...vals, days, rt });
-      const k = days.includes(wdOf(f.day)) ? f.day : week.find(x => days.includes(wdOf(x))); if (k) added = { k, id };
+      // Neue Master-Blocker gelten ab heute (vergangene Tage nur bei der ersten Einrichtung)
+      const t0 = today(), first = MASTER_J === '[]', fits = x => !!x && days.includes(wdOf(x)) && (first || x >= t0);
+      const k = fits(f.day) ? f.day : week.find(fits); if (k) added = { k, id };
     }
     if (added && cfg.onAdd) cfg.onAdd(added.k, added.id);
     save(); S.close(); refreshAll();
@@ -265,7 +269,7 @@ function slotEditor(cfg){
       delRt: el => { f.rt.splice(+el.dataset.i, 1); rerender(); },
       reset: () => { const r = D.ov[cfg.date] && D.ov[cfg.date].s[o.id]; if (r){ delete r.e; cleanOv(cfg.date); } save(); S.close(); refreshAll(); toast(L('Wieder wie in der Master-Woche', 'Back to your master week')); },
       delx: () => { S.close(); withUndo(L(`${q(o.title)} gelöscht`, `${q(o.title)} deleted`), () => { const v = D.ov[cfg.date]; if (!v) return false; v.x = v.x.filter(s => s.id !== o.id); cleanOv(cfg.date); unassign(t => t.at.date === cfg.date && t.at.slot === o.id); }); },
-      del: () => { S.close(); withUndo(L(`${q(base.title)} gelöscht`, `${q(base.title)} deleted`), () => { D.slots = D.slots.filter(s => s.id !== base.id); for (const k of Object.keys(D.ov)){ delete D.ov[k].s[base.id]; cleanOv(k); } unassign(t => t.at.slot === base.id); }); }
+      del: () => { S.close(); withUndo(L(`${q(base.title)} gelöscht`, `${q(base.title)} deleted`), () => { const t = today(); D.slots = D.slots.filter(s => s.id !== base.id); for (const k of Object.keys(D.ov)) if (k >= t){ delete D.ov[k].s[base.id]; cleanOv(k); } unassign(x => x.at.slot === base.id && x.at.date >= t); }); }   // vergangene Tage behalten den Blocker (Verlauf)
     } });
   if (isNew) setTimeout(() => { const t = $('[name=title]', S.el); if (t && !('ontouchstart' in window)) t.focus(); }, 350);
 }
@@ -274,7 +278,7 @@ function slotEditor(cfg){
 function rangeSkipSheet(){
   const t = today(), f = { from: t, to: addD(t, 13), ids: new Set() };
   const list = () => D.slots.slice().sort((a, b) => tmin(a.start) - tmin(b.start) || a.title.localeCompare(b.title, LANG));
-  const count = () => { let n = 0; if (f.to < f.from || diffD(f.from, f.to) > 365) return 0; for (let k = f.from; k <= f.to; k = addD(k, 1)) for (const s of D.slots) if (f.ids.has(s.id) && s.days.includes(wdOf(k))) n++; return n; };
+  const count = () => { let n = 0; if (f.to < f.from || diffD(f.from, f.to) > 365) return 0; for (let k = f.from; k <= f.to; k = addD(k, 1)) for (const s of slotsAt(k)) if (f.ids.has(s.id) && s.days.includes(wdOf(k))) n++; return n; };
   const W = n => LANG === 'en' ? (n === 1 ? '1 week' : `${n} weeks`) : (n === 1 ? '1 Woche' : `${n} Wochen`);
   const body = () => {
     const l = list(), n = count();
@@ -300,13 +304,14 @@ function rangeSkipSheet(){
       if (!f.ids.size){ toast(L('Wähle mindestens einen Blocker.', 'Pick at least one block.')); return; }
       const n = count();
       S.close();
-      withUndo(L(`${n} Termine fallen aus`, `${n} sessions skipped`), () => { for (let k = f.from; k <= f.to; k = addD(k, 1)) for (const s of D.slots) if (f.ids.has(s.id) && s.days.includes(wdOf(k))) ensureOs(k, s.id).skip = 1; });
+      withUndo(L(`${n} Termine fallen aus`, `${n} sessions skipped`), () => { for (let k = f.from; k <= f.to; k = addD(k, 1)) for (const s of slotsAt(k)) if (f.ids.has(s.id) && s.days.includes(wdOf(k))) ensureOs(k, s.id).skip = 1; });
     } });
 }
 
 function todoSheet(id){
   const t = D.todos.find(x => x.id === id); if (!t) return;
   const f = { title: t.title, note: t.note, due: t.due, dueT: t.dueT || null, at: t.at ? { ...t.at } : null, prio: t.prio ? 1 : 0 };
+  const dueSub = () => f.due && f.dueT ? leftTxt(atMs(f.due, tmin(f.dueT))) : L('Ohne Uhrzeit: bis Tagesende', 'No time: by the end of the day');
   const body = () => {
     const o = f.at ? (() => { const x = findOcc(f.at.date, f.at.slot); return x && !x.skipped ? x : null; })() : null;
     return `<div class="grp" style="margin-top:4px"><div class="cell"><input class="fi" name="title" value="${esc(f.title)}" placeholder="${L('Titel', 'Title')}" maxlength="200" autocomplete="off"></div><div class="cell" style="align-items:flex-start"><textarea class="fi" name="note" placeholder="${L('Notiz', 'Note')}" maxlength="4000" style="min-height:80px">${esc(f.note)}</textarea></div></div>
@@ -314,8 +319,8 @@ function todoSheet(id){
     <div class="gh">${L('Planung', 'Planning')}</div><div class="grp">
       <button class="cell tap" data-a="pick">${o ? tile(o) : `<span class="tile">${I('wstart')}</span>`}<span class="cg"><span class="ct">${L('Blocker', 'Block')}</span><span class="cs${f.at && !o ? ' warn' : ''}">${o ? `${rel(o.date)} · ${fT(o.start)} · ${esc(o.title)}` : f.at ? L('Fällt aus, neu wählen', 'Skipped, choose again') : L('Noch keiner', 'None yet')}</span></span>${CHEV}</button>
       ${f.at ? `<button class="cell tap tint" data-a="unpick"><span class="cg">${L('Vom Blocker lösen', 'Remove from block')}</span></button>` : ''}
-      <div class="cell"><span class="tile red">${I('alarm')}</span><span class="cg">Deadline</span><input type="date" name="due" value="${f.due || ''}">${f.due ? `<button class="ib" data-a="nodue" aria-label="${L('Deadline entfernen', 'Remove deadline')}">${I('x')}</button>` : ''}</div>
-      ${f.due ? `<div class="cell"><span class="tile red">${I('time')}</span><span class="cg">${L('Uhrzeit', 'Time')}<span class="cs">${f.dueT ? leftTxt(atMs(f.due, tmin(f.dueT))) : L('Ohne Uhrzeit: bis Tagesende', 'No time: by the end of the day')}</span></span><input type="time" name="dueT" value="${f.dueT || ''}"></div>` : ''}
+      <div class="cell"><span class="tile red">${I('alarm')}</span><span class="cg">Deadline</span><input type="date" name="due" value="${f.due || ''}"><button class="ib" id="tdNoDue" data-a="nodue" aria-label="${L('Deadline entfernen', 'Remove deadline')}"${f.due ? '' : ' hidden'}>${I('x')}</button></div>
+      <div class="cell" id="tdTime"${f.due ? '' : ' hidden'}><span class="tile red">${I('time')}</span><span class="cg">${L('Uhrzeit', 'Time')}<span class="cs" id="tdLeft">${dueSub()}</span></span><input type="time" name="dueT" value="${f.dueT || ''}"></div>
     </div>
     <div class="gf">${L('Mit Blocker erscheint das To-Do genau dort zum Abhaken. Eine Deadline heißt: bis zu diesem Zeitpunkt erledigen. Priorisierte To-Dos und To-Dos mit Deadline bekommen ein „!“, ihr Blocker in der Woche auch.', 'With a block, the to-do shows up right there to check off. A deadline means: done by this time. Prioritized to-dos and to-dos with a deadline get a “!”, and so does their block in the week.')}</div>
     <div class="mt"><button class="abtn tint" data-a="done">${I('check')}${L('Erledigt', 'Done')}</button><button class="abtn red" data-a="del">${I('trash')}${L('To-Do löschen', 'Delete to-do')}</button></div>`;
@@ -327,10 +332,19 @@ function todoSheet(id){
     Object.assign(live, { title: title.slice(0, 200), note: f.note.replace(/\s+$/, ''), due: f.due, dueT: f.due && isTime(f.dueT) ? f.dueT : null, at: f.at, prio: f.prio ? 1 : 0 });
     save(); return true;
   };
+  // Deadline und Uhrzeit nur an Ort und Stelle anpassen. Würde das Sheet neu gezeichnet, während die Auswahl
+  // von iOS offen ist (sie meldet schon beim Drehen jede Änderung), verlöre sie ihr Feld und bräche ab (Feedback 27.12.).
+  const dueUI = () => {
+    const tr = $('#tdTime', S.el), nb = $('#tdNoDue', S.el), lt = $('#tdLeft', S.el), ti = $('[name=dueT]', S.el), di = $('[name=due]', S.el);
+    if (tr) tr.hidden = !f.due;
+    if (nb) nb.hidden = !f.due;
+    if (lt) lt.textContent = dueSub();
+    if (!f.due){ if (ti && ti.value) ti.value = ''; if (di && di.value) di.value = ''; }
+  };
   const S = sheet({ title: 'To-Do', body: body(),
-    onInput: (name, v, el, ev) => {
-      if (name === 'due'){ if (ev === 'change'){ f.due = isKey(v) ? v : null; if (!f.due) f.dueT = null; S.set(body()); } }
-      else if (name === 'dueT'){ if (ev === 'change'){ f.dueT = isTime(v) ? v : null; S.set(body()); } }
+    onInput: (name, v) => {
+      if (name === 'due'){ f.due = isKey(v) ? v : null; if (!f.due) f.dueT = null; dueUI(); }
+      else if (name === 'dueT'){ f.dueT = isTime(v) ? v : null; dueUI(); }
       else if (name === 'title' || name === 'note') f[name] = v;
     },
     onRight: () => { const r = commit(); if (r === false) return; S.close(); refreshAll(); },
@@ -338,7 +352,7 @@ function todoSheet(id){
       // Blocker wählen: Die Wochenansicht öffnet sich, ein Tipp auf einen Blocker ordnet zu
       pick: () => { const r = commit(); if (r === false) return; closeSheets(); if (r) startAssign(id); else refreshAll(); },
       unpick: () => { f.at = null; S.set(body()); },
-      nodue: () => { f.due = null; f.dueT = null; S.set(body()); },
+      nodue: () => { f.due = null; f.dueT = null; dueUI(); },
       done: () => { if (commit() === false) return; S.close(); doneTodo(id); },
       prio: () => { f.prio = f.prio ? 0 : 1; S.set(body()); },
       del: () => { S.close(); withUndo(L('To-Do gelöscht', 'To-do deleted'), () => { D.todos = D.todos.filter(x => x.id !== id); }); }

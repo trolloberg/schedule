@@ -1,5 +1,5 @@
-const APP = 'Schedule', APP_VERSION = '4.3.0';
-const KEY = 'sp.data.v1', DATA_V = 7;   // Speicher-Schlüssel bleibt, damit alte Daten gefunden werden
+const APP = 'Schedule', APP_VERSION = '4.4.0';
+const KEY = 'sp.data.v1', DATA_V = 8;   // Speicher-Schlüssel bleibt, damit alte Daten gefunden werden
 /*@@ICONS@@*/
 IC.redo = `<g transform="matrix(-1 0 0 1 512 0)">${IC.undo}</g>`;   // Wiederholen = gespiegeltes Rückgängig
 IC.expand = '<path d="M432 320v112H320M421.8 421.8L304 304M80 192V80h112M90.2 90.2L208 208M320 80h112v112M421.8 90.2L304 208M192 432H80V320M90.2 421.8L208 304" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/>';
@@ -181,6 +181,7 @@ function daysLabel(days){
 // tpl = eigene Blocker zum schnellen Einsetzen in der Woche (nicht in der Master-Woche): { id, title, desc, color, icon, dur, at }
 const FIELDS = ['title','desc','start','end','color','icon'];
 const LOG_MAX = 600;   // höchstens so viele erledigte To-Dos im Protokoll (log)
+const MH_MAX = 60;      // höchstens so viele frühere Stände der Master-Woche (mh)
 const LEADS = [0, 5, 10, 15, 30], SNAPS = [5, 10, 15, 30], DURS = [15, 30, 45, 60, 90, 120];
 // Mitteilungen: Töne (Dateien in www/sounds) und Vorlauf vor einer Deadline in Minuten
 const TONES = ['std', 'glocke', 'kristall', 'aufwaerts', 'sanft', 'puls', 'tropfen', 'fanfare', 'none'];
@@ -190,7 +191,7 @@ const DAY_S = [0, 4, 5, 6, 7, 8, 9, 10], DAY_E = [18, 19, 20, 21, 22, 23, 24];
 // dl = Deadlines (dlL = wie lange vorher, dlP = nur wichtige), day = Tagesüberblick um dayT, exp = vor dem Ablauf der App
 const defPush = () => ({ on: 0, url: '', lead: 0, exp: 0, snd: 'std', off: [], x: 1, td: 0, tds: 'std', dl: 0, dlL: [60, 0], dlP: 0, dls: 'kristall', day: 0, dayT: '07:30', days: 'sanft' });
 const defSet = () => ({ theme: 'auto', lang: 'auto', clock: 'auto', ws: 1, snap: 15, dur: 60, dayS: 7, dayE: 23, push: defPush(), tut: 0 });
-const blank = () => ({ v: DATA_V, slots: [], ov: {}, chk: {}, todos: [], rto: {}, rev: {}, stat: { n: 0, d: {} }, tpl: [], ord: {}, log: [], set: defSet() });
+const blank = () => ({ v: DATA_V, slots: [], mh: [], ov: {}, chk: {}, todos: [], rto: {}, rev: {}, stat: { n: 0, d: {} }, tpl: [], ord: {}, log: [], set: defSet() });
 function fixTimes(o){
   if (tmin(o.end) <= tmin(o.start)){ o.end = fmtT(Math.min(tmin(o.start) + 60, DAY_END)); if (tmin(o.end) <= tmin(o.start)) o.start = fmtT(tmin(o.end) - 1); }
 }
@@ -252,7 +253,15 @@ function migrate(d){
   if (!src && Array.isArray(d.plans)){ const p = d.plans.find(x => x && x.id === 'std') || d.plans[0]; src = p && Array.isArray(p.slots) ? p.slots : []; }
   out.slots = (src || []).filter(s => s && typeof s === 'object').map(s => normSlot(s, true));
   const seen = new Set(); for (const s of out.slots){ if (seen.has(s.id)) s.id = uid(); seen.add(s.id); }
+  // v8: frühere Stände der Master-Woche (jeder gilt bis einschließlich u), älteste zuerst
+  if (Array.isArray(d.mh)){
+    const hs = d.mh.filter(h => h && isKey(h.u) && Array.isArray(h.s)).map(h => ({ u: h.u, s: h.s.filter(x => x && typeof x === 'object').map(x => normSlot(x, true)) }));
+    hs.sort((a, b) => a.u < b.u ? -1 : a.u > b.u ? 1 : 0);
+    for (const h of hs) if (!out.mh.length || out.mh[out.mh.length - 1].u !== h.u) out.mh.push(h);
+    out.mh = out.mh.slice(-MH_MAX);
+  }
   const ids = new Set(out.slots.map(s => s.id));
+  for (const h of out.mh) for (const s of h.s) ids.add(s.id);   // Abweichungen vergangener Tage gehören zu früheren Ständen
   if (d.ov && typeof d.ov === 'object') for (const [k, o] of Object.entries(d.ov)){
     if (!isKey(k) || !o || typeof o !== 'object') continue;
     const n = { s: {}, x: [] };
@@ -365,10 +374,31 @@ function load(){
 }
 let D = load();
 const OCC = new Map();
+/* Master-Woche mit Verlauf (seit 4.4): Eine Änderung an der Master-Woche gilt ab heute. Vergangene Tage behalten
+   den Stand, der damals galt. D.mh = [{ u: letzter Tag, an dem dieser Stand galt, s: Blocker }], älteste zuerst. */
+let MASTER_J = JSON.stringify(D.slots);   // Stand der Master-Woche beim letzten Speichern
+function noteMaster(){
+  const j = JSON.stringify(D.slots);
+  if (j === MASTER_J) return;
+  const prev = JSON.parse(MASTER_J); MASTER_J = j;
+  if (!prev.length) return;   // vorher leer (erste Einrichtung): nichts zu merken
+  const u = addD(today(), -1), last = D.mh[D.mh.length - 1];
+  if (last && last.u >= u) return;   // heute schon geändert: der Stand bis gestern ist schon gemerkt
+  D.mh.push({ u, s: prev });
+  if (D.mh.length > MH_MAX) D.mh.splice(0, D.mh.length - MH_MAX);
+}
+// Die Blocker der Master-Woche, die an diesem Tag galten
+function slotsAt(k){
+  const h = D.mh;
+  if (h.length && k <= h[h.length - 1].u) for (const x of h) if (k <= x.u) return x.s;
+  return D.slots;
+}
+const baseAt = (k, id) => slotsAt(k).find(s => s.id === id) || null;
 // Verlauf des Bearbeiten-Modus: Jeder gespeicherte Stand der Sitzung, für Rückgängig und Wiederholen.
 // cur = null heißt, der Modus läuft nicht und nichts wird gemerkt.
 const HIST = { past: [], next: [], cur: null, mute: false };
 function save(){
+  noteMaster();
   OCC.clear();
   let j, ok = false;
   const mod = Date.now();
@@ -381,7 +411,7 @@ function save(){
   if (HIST.cur !== null && !HIST.mute && j !== HIST.cur){ HIST.past.push(HIST.cur); if (HIST.past.length > 300) HIST.past.shift(); HIST.next = []; HIST.cur = j; }
   schedulePush(); return true;
 }
-function replaceData(n){ D = n; save(); }
+function replaceData(n){ D = n; MASTER_J = JSON.stringify(D.slots); save(); }
 
 const slotById = id => D.slots.find(s => s.id === id);
 const ensureOv = k => D.ov[k] || (D.ov[k] = { s: {}, x: [] });
@@ -394,8 +424,8 @@ function cleanOv(k){
 // Alle Termine eines Datums: Master-Woche + Abweichungen nur für diesen Tag
 function occ(k){
   if (OCC.has(k)) return OCC.get(k);
-  const wd = wdOf(k), o = D.ov[k], out = [];
-  for (const s of D.slots){
+  const wd = wdOf(k), o = D.ov[k], out = [], ms = slotsAt(k);
+  for (const s of ms){
     if (!s.days.includes(wd)) continue;
     const r = o && o.s[s.id], e = r && r.e;
     const x = { ...s, ...(e || {}), id: s.id, days: s.days, base: s, src: null, extra: false, edited: !!(e && Object.keys(e).length), skipped: !!(r && r.skip), date: k, rt: s.rt };
@@ -403,7 +433,7 @@ function occ(k){
     out.push(x);
   }
   if (o) for (const s of o.x){
-    const b = s.src ? slotById(s.src) : null;
+    const b = s.src ? (ms.find(m => m.id === s.src) || slotById(s.src)) : null;
     out.push({ ...s, desc: s.desc || (b ? b.desc : ''), base: b, src: s.src || null, days: b ? b.days : [], extra: true, edited: false, skipped: false, date: k, rt: s.rt && b ? b.rt : [] });
   }
   out.sort((a, b) => tmin(a.start) - tmin(b.start) || tmin(a.end) - tmin(b.end) || a.title.localeCompare(b.title, LANG));

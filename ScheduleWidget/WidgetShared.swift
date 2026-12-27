@@ -1,3 +1,4 @@
+import Security
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -60,7 +61,7 @@ enum WStore {
     /// (AltStore hängt zum Beispiel die Team-ID an), deshalb wird zuerst nachgesehen, was wirklich vergeben wurde.
     static func groupCandidates() -> [String] {
         var list: [String] = []
-        if let alt = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] { list += alt }
+        list += WSign.altGroups
         list += profileGroups()
         list.append(defaultGroup)
         var seen = Set<String>()
@@ -69,19 +70,9 @@ enum WStore {
         return ours + unique.filter { !$0.contains("trolloberg.schedule") }
     }
 
-    /// App-Gruppen aus dem Bereitstellungsprofil, mit dem die App auf das iPhone geladen wurde
+    /// App-Gruppen aus dem Bereitstellungsprofil und aus der Signatur (so, wie das Werkzeug zum Laden sie vergeben hat)
     static func profileGroups() -> [String] {
-        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-              let data = try? Data(contentsOf: url),
-              let start = data.range(of: Data("<?xml".utf8)),
-              let end = data.range(of: Data("</plist>".utf8), options: [], in: start.lowerBound..<data.endIndex)
-        else { return [] }
-        let xml = data.subdata(in: start.lowerBound..<end.upperBound)
-        guard let plist = try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil),
-              let dict = plist as? [String: Any],
-              let ent = dict["Entitlements"] as? [String: Any]
-        else { return [] }
-        return ent["com.apple.security.application-groups"] as? [String] ?? []
+        WSign.profileGroups + WSign.signedGroups
     }
 
     /// Gemeinsamer Ordner, falls diese App (oder dieses Widget) für eine der Gruppen freigegeben ist
@@ -98,11 +89,14 @@ enum WStore {
         try? JSONDecoder().decode(WSnap.self, from: data)
     }
 
+    /// Den Plan lesen: aus der App-Gruppe, sonst (ohne App-Gruppe, seit 4.4) aus dem gemeinsamen Schlüsselbund
     static func read() -> WSnap? {
-        guard let box = container(),
-              let data = try? Data(contentsOf: box.url.appendingPathComponent(fileName))
-        else { return nil }
-        return decode(data)
+        if let box = container() {
+            guard let data = try? Data(contentsOf: box.url.appendingPathComponent(fileName)) else { return nil }
+            return decode(data)
+        }
+        guard let hit = WKeychain.read(account: "plan") else { return nil }
+        return decode(hit.data)
     }
 
     static let seenName = "schedule-widget-seen.txt"
@@ -110,19 +104,153 @@ enum WStore {
     /// Das Widget meldet, dass iOS es gestartet hat. Die App zeigt das in den Einstellungen an:
     /// So lässt sich unterscheiden, ob nur die Daten fehlen oder iOS das Widget gar nicht startet (graue Kästen).
     static func markSeen() {
-        guard let box = container() else { return }
-        let stamp = String(Int(Date().timeIntervalSince1970 * 1000))
-        try? Data(stamp.utf8).write(to: box.url.appendingPathComponent(seenName), options: .atomic)
+        let stamp = Data(String(Int(Date().timeIntervalSince1970 * 1000)).utf8)
+        if let box = container() {
+            try? stamp.write(to: box.url.appendingPathComponent(seenName), options: .atomic)
+        } else {
+            WKeychain.write(stamp, account: "seen")
+        }
     }
 
     /// Wann iOS das Widget zuletzt gestartet hat (ms), 0 = noch nie
     static func lastSeen() -> Double {
-        guard let box = container(),
-              let data = try? Data(contentsOf: box.url.appendingPathComponent(seenName)),
+        let raw: Data?
+        if let box = container() {
+            raw = try? Data(contentsOf: box.url.appendingPathComponent(seenName))
+        } else {
+            raw = WKeychain.read(account: "seen")?.data
+        }
+        guard let data = raw,
               let text = String(data: data, encoding: .utf8),
               let v = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
         else { return 0 }
         return v
+    }
+}
+
+// MARK: - Was das Werkzeug zum Laden vergeben hat (seit 4.4)
+
+/// Liest die Berechtigungen, mit denen App und Widget auf dem iPhone signiert wurden. Je nach Werkzeug
+/// (Sideloadly, AltStore, SideStore, Impactor, Xcode) bekommen sie eine App-Gruppe, eine umbenannte App-Gruppe
+/// oder keine. Die App zeigt das unter Einstellungen › Widgets an, damit klar ist, woran es liegt.
+enum WSign {
+    /// Berechtigungen aus dem Bereitstellungsprofil (embedded.mobileprovision im Paket)
+    static func profile() -> [String: Any] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), options: [], in: start.lowerBound..<data.endIndex)
+        else { return [:] }
+        let xml = data.subdata(in: start.lowerBound..<end.upperBound)
+        guard let plist = try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil),
+              let dict = plist as? [String: Any]
+        else { return [:] }
+        var ent = dict["Entitlements"] as? [String: Any] ?? [:]
+        if ent["com.apple.developer.team-identifier"] == nil, let teams = dict["TeamIdentifier"] as? [String], let t = teams.first {
+            ent["com.apple.developer.team-identifier"] = t
+        }
+        return ent
+    }
+
+    /// Berechtigungen aus der Code-Signatur des laufenden Programms (Entitlements-Blob 0xFADE7171 am Ende der Datei)
+    static func signed() -> [String: Any] {
+        guard let path = Bundle.main.executablePath,
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped)
+        else { return [:] }
+        let magic = Data([0xFA, 0xDE, 0x71, 0x71])
+        var upper = data.endIndex
+        while let r = data.range(of: magic, options: .backwards, in: data.startIndex..<upper) {
+            upper = r.lowerBound
+            let lenAt = r.upperBound
+            guard lenAt + 4 <= data.endIndex else { continue }
+            var len = 0
+            for b in data[lenAt..<(lenAt + 4)] { len = (len << 8) | Int(b) }
+            let xmlStart = lenAt + 4
+            let xmlEnd = r.lowerBound + len
+            guard len > 8, len < 1_000_000, xmlEnd <= data.endIndex else { continue }
+            if let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: xmlStart..<xmlEnd), options: [], format: nil),
+               let dict = plist as? [String: Any] {
+                return dict
+            }
+        }
+        return [:]
+    }
+
+    static let signedEnt = signed()
+    static let profileEnt = profile()
+
+    static let profileGroups: [String] = profileEnt["com.apple.security.application-groups"] as? [String] ?? []
+    static let signedGroups: [String] = signedEnt["com.apple.security.application-groups"] as? [String] ?? []
+    /// Schlüsselbund-Gruppen laut Signatur, sonst laut Profil
+    static let keychainGroups: [String] = {
+        let s = signedEnt["keychain-access-groups"] as? [String] ?? []
+        return s.isEmpty ? (profileEnt["keychain-access-groups"] as? [String] ?? []) : s
+    }()
+    static let appIdentifier: String = signedEnt["application-identifier"] as? String ?? profileEnt["application-identifier"] as? String ?? ""
+    static let team: String = signedEnt["com.apple.developer.team-identifier"] as? String ?? profileEnt["com.apple.developer.team-identifier"] as? String ?? ""
+    /// AltStore und SideStore tragen ihre umbenannten Gruppen zusätzlich in die Info.plist ein
+    static let altGroups: [String] = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+}
+
+// MARK: - Ersatzweg ohne App-Gruppe: der Schlüsselbund (seit 4.4)
+
+/// Ohne App-Gruppe haben App und Widget keinen gemeinsamen Ordner. Einen gemeinsamen Eintrag im Schlüsselbund
+/// können sie trotzdem haben, wenn beide mit derselben Schlüsselbund-Gruppe signiert sind (manche Werkzeuge
+/// übernehmen dafür die Gruppe „TEAMID.*“ aus dem Profil). Die App schreibt in jede Gruppe, die sie hat,
+/// das Widget liest aus jeder, die es hat. Passt keine zusammen, zeigt die App das in den Einstellungen.
+enum WKeychain {
+    static let service = "io.github.trolloberg.schedule.widget"
+
+    /// Gruppen zum Schreiben und Lesen, die eigene (nur für dieses Programm) zuletzt
+    static let groups: [String] = {
+        let own = WSign.appIdentifier
+        var seen = Set<String>()
+        let list = WSign.keychainGroups.filter { !$0.isEmpty && seen.insert($0).inserted }
+        return list.filter { $0 != own } + list.filter { $0 == own }
+    }()
+
+    /// Schreibt in jede Gruppe und gibt die erste zurück, in die es geklappt hat
+    @discardableResult
+    static func write(_ data: Data, account: String) -> String? {
+        var used: String?
+        for g in groups {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account,
+                kSecAttrAccessGroup as String: g
+            ]
+            let attrs: [String: Any] = [
+                kSecValueData as String: data,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+            ]
+            var status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
+            if status == errSecItemNotFound {
+                var add = query
+                for (k, v) in attrs { add[k] = v }
+                status = SecItemAdd(add as CFDictionary, nil)
+            }
+            if status == errSecSuccess, used == nil { used = g }
+        }
+        return used
+    }
+
+    static func read(account: String) -> (data: Data, group: String)? {
+        for g in groups {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account,
+                kSecAttrAccessGroup as String: g,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne
+            ]
+            var out: CFTypeRef?
+            if SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let d = out as? Data {
+                return (d, g)
+            }
+        }
+        return nil
     }
 }
 

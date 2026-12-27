@@ -224,6 +224,7 @@ final class WebViewController: UIViewController {
         case "widget":
             let result = WidgetBridge.write(body["json"] as? String ?? "")
             TestLog.write("widget ok=\(result["ok"] as? Bool ?? false) why=\(result["why"] as? String ?? "-") group=\(result["group"] as? String ?? "-") ext=\(result["ext"] as? Bool ?? false)")
+            TestLog.write("widget via=\(result["via"] as? String ?? "-") team=\(result["team"] as? String ?? "-") sg=\(result["sg"] as? String ?? "-") pg=\(result["pg"] as? String ?? "-") kc=\(result["kc"] as? String ?? "-")")
             call("__nativeWidget", result)
 
         case "export":

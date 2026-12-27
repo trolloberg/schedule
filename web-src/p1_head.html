@@ -663,6 +663,10 @@ button.kpi:active{transform:scale(.97)}
 .play .i{width:16px;height:16px}
 .wstat{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--label3);margin-right:6px;vertical-align:1px}
 .wstat.ok{background:var(--green)} .wstat.no{background:var(--orange)}
+/* 4.4: ausgeblendete Zeilen und Knöpfe (z. B. Uhrzeit ohne Deadline) */
+.cell[hidden],.ib[hidden]{display:none!important}
+/* 4.4: Technische Details der Widgets (lang, auswählbar) */
+.tech .cell{align-items:flex-start}.tech .cg{flex:0 0 auto;max-width:46%}.tech .cell .cv{white-space:normal;flex:1 1 auto;font-size:13px;line-height:18px;padding-top:2px;text-align:right;word-break:break-all;-webkit-user-select:text;user-select:text;max-width:54%;margin-left:auto}
 </style>
 </head>
 <body>

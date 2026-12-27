@@ -106,7 +106,10 @@ function widgetStat(){ try { return JSON.parse(localStorage.getItem(WIDGET_KEY) 
 window.__nativeWidget = r => {
   if (!r || typeof r !== 'object') return;
   // seen = wann iOS das Widget zuletzt gestartet hat (0 = nie), placed = Widgets auf dem Home-Bildschirm (-1 = unbekannt)
-  try { localStorage.setItem(WIDGET_KEY, JSON.stringify({ ok: !!r.ok, why: String(r.why || ''), group: String(r.group || ''), ext: !!r.ext, seen: +r.seen || 0, placed: Number.isFinite(+r.placed) ? +r.placed : -1, at: Date.now() })); } catch (e) {}
+  // via = Weg zu den Widgets (group = App-Gruppe, keychain = Schlüsselbund, seit 4.4), team/pg/sg/kc = was das Werkzeug zum Laden vergeben hat
+  const S_ = v => String(v || '').slice(0, 400);
+  try { localStorage.setItem(WIDGET_KEY, JSON.stringify({ ok: !!r.ok, why: S_(r.why), group: S_(r.group), ext: !!r.ext, seen: +r.seen || 0, placed: Number.isFinite(+r.placed) ? +r.placed : -1,
+    via: S_(r.via), team: S_(r.team), pg: S_(r.pg), sg: S_(r.sg), kc: S_(r.kc), alt: !!r.alt, at: Date.now() })); } catch (e) {}
   if (ui.tab === 'set' && ui.sub[ui.sub.length - 1] === 'widgets' && !stack.length) safe('widget', render);
 };
 let pushT = null;
@@ -480,7 +483,7 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) window.scrollTo(0, 0); }, 60));
-window.addEventListener('storage', e => { if (e.key === KEY){ D = load(); OCC.clear(); applyLang(); applyTheme(); refreshAll(); } });
+window.addEventListener('storage', e => { if (e.key === KEY){ D = load(); MASTER_J = JSON.stringify(D.slots); OCC.clear(); applyLang(); applyTheme(); refreshAll(); } });
 
 // Uhrzeit-Updates: nur Geändertes austauschen und nie, während jemand scrollt oder den Finger auf dem Bildschirm hat
 let tickT = 0;

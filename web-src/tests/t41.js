@@ -208,7 +208,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
     const m = migrate(JSON.parse(JSON.stringify(v5)));
     return { v: m.v, td: m.todos[0], push: m.set.push, tpl: m.tpl, slots: m.slots.length, n: m.stat.n, theme: m.set.theme, again: JSON.stringify(migrate(JSON.parse(JSON.stringify(m)))) === JSON.stringify(m) };
   });
-  ok(M.v === 7 && M.slots === 1 && M.n === 4 && M.theme === 'dark', 'v5 -> v7 keeps everything');
+  ok(M.v === 8 && M.slots === 1 && M.n === 4 && M.theme === 'dark', 'v5 -> v8 keeps everything');
   ok(M.td.prio === 1 && M.td.due === '2026-12-10' && M.td.dueT === null && !('flag' in M.td), 'to-do gets dueT, priority becomes on/off', JSON.stringify(M.td));
   ok(M.push.on === 1 && M.push.lead === 10 && M.push.exp === 1 && M.push.off.join() === 's1' && M.push.snd === 'std' && M.push.dl === 0 && M.push.dlL.join() === '60,0' && M.push.day === 0, 'notification settings kept, new ones default', JSON.stringify(M.push));
   ok(M.tpl.length === 1 && M.tpl[0].title === 'Zahnarzt' && M.tpl[0].dur === 45, 'one-off blocks become your blocks (newest length)', JSON.stringify(M.tpl));

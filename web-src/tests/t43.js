@@ -40,7 +40,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   await p.addInitScript(() => { if (!localStorage.getItem('sp.data.v1')) localStorage.setItem('sp.data.v1', JSON.stringify({ v: 3, slots: [], ov: {}, chk: {}, todos: [], set: { tut: 3 } })); });
   await p.goto(URL); await W(600);
   await p.evaluate(() => loadSample()); await W(300);
-  ok(await p.evaluate(() => APP_VERSION === '4.3.0' && D.v === 7 && Array.isArray(D.log) && typeof D.ord === 'object'), 'Version 4.3.0, Datenformat 7 mit log und ord');
+  ok(await p.evaluate(() => APP_VERSION === '4.4.0' && D.v === 8 && Array.isArray(D.log) && typeof D.ord === 'object'), 'Version 4.4.0, Datenformat 8 mit log und ord');
   ok(await p.evaluate(() => today()) === '2026-12-09', 'Testuhr steht auf Mittwoch, 09.12.2026');
   const sid = t => p.evaluate(t => D.slots.find(s => s.title === t).id, t);
   const arbeit = await sid('Arbeit'), heim = await sid('Heimweg'), sport = await sid('Sport'), essen = await sid('Abendessen'), lernen = await sid('Lernen'), side = await sid('Side-Hustle'), abend = await sid('Abendroutine');
@@ -51,7 +51,7 @@ const ok = (c, n, extra = '') => { if (c) pass++; else { fail++; console.log('FA
   const mg = await p.evaluate(() => { const d = migrate({ v: 6, slots: [], ov: {}, chk: {}, set: {}, todos: [
     { id: 'a', title: 'A', prio: 3, flag: 0, created: 1 }, { id: 'b', title: 'B', prio: 0, flag: 1, created: 2 }, { id: 'c', title: 'C', prio: 1, created: 3 }, { id: 'd', title: 'D', prio: 0, created: 4 }] });
     return { v: d.v, p: d.todos.map(t => t.prio).join(''), fl: d.todos.some(t => 'flag' in t), log: Array.isArray(d.log), ord: !!d.ord }; });
-  ok(mg.v === 7 && mg.p === '1110' && !mg.fl && mg.log && mg.ord, 'Migration 6 → 7: Prioritäten und Markierung werden „priorisiert“, Feld flag fällt weg', JSON.stringify(mg));
+  ok(mg.v === 8 && mg.p === '1110' && !mg.fl && mg.log && mg.ord, 'Migration 6 → 7: Prioritäten und Markierung werden „priorisiert“, Feld flag fällt weg', JSON.stringify(mg));
 
   /* ---------- 1: Zuordnen öffnet danach den Blocker ---------- */
   await tap('#tabs [data-t="prod"]', 450);
